@@ -14,11 +14,12 @@ H=Font(name=FONT,bold=True,color='FFFFFF');HF=PatternFill('solid',fgColor='1F4E5
 B=Font(name=FONT,bold=True);N=Font(name=FONT);BLUE=Font(name=FONT,color='0000FF');GREEN=Font(name=FONT,color='008000')
 T=Font(name=FONT,bold=True,size=14);SUB=Font(name=FONT,bold=True,size=11,color='1F4E5A')
 thin=Side(style='thin',color='D0D7D5');BOX=Border(top=thin,bottom=thin,left=thin,right=thin)
-COLS=[('game','局號'),('players','人數'),('variant','玩法'),('seat','座位'),('level','Bot 難度'),('style','低難度個性'),('botKey','難度分組'),('destiny','天命卡'),('job','最終工作'),('jobName','工作名稱'),('tier','階層'),('jobsTaken','取得工作次數'),('car','有車(1/0)'),('carPolicy','買車策略'),('flights','出國次數'),('homePasses','經過家鄉次數'),('assetsTaken','選過的資產方案'),('assetCount','選資產次數'),('assetsHeld','結束時持有資產'),('assetValue','資產價值(萬)'),('cash','現金(萬)'),('debt','負債(萬)'),('netWorth','淨資產(萬)'),('progress','目標進度(0–1)'),('bankrupt','破產(1/0)'),('win','勝場(平手均分)'),('rounds','結束季數'),('reason','結束原因')]
+COLS=[('game','局號'),('players','人數'),('variant','玩法'),('seat','座位'),('level','Bot 難度'),('style','低難度個性'),('botKey','難度分組'),('destiny','天命卡'),('job','最終工作'),('jobName','工作名稱'),('tier','階層'),('jobsTaken','取得工作次數'),('car','有車(1/0)'),('carPolicy','買車策略'),('flights','出國次數'),('homePasses','經過家鄉次數'),('assetsTaken','選過的資產方案'),('assetCount','選資產次數'),('assetsHeld','結束時持有資產'),('assetValue','資產價值(萬)'),('extraDestinies','天命加持多抽的天命'),('lotteryBought','買彩券張數'),('lotteryWon','彩券獎金(萬)'),('handUsed','用過的手牌'),('handCount','用手牌次數'),('cash','現金(萬)'),('debt','負債(萬)'),('netWorth','淨資產(萬)'),('progress','目標進度(0–1)'),('bankrupt','破產(1/0)'),('win','勝場(平手均分)'),('rounds','結束季數'),('reason','結束原因')]
 COL={k:get_column_letter(i+1) for i,(k,_) in enumerate(COLS)}
 DESTINY={'D01':'看好你的富爸爸','D02':'學習天才','D03':'幸運星','D04':'鐵人體質','D05':'人脈王','D06':'勤儉持家','D07':'旅行家','D08':'車迷','D09':'學霸','D10':'家人後援'}
 ASSET={'C15':'健康滷味','C16':'網拍賣家','C17':'小套房收租','C18':'便利商店加盟','C19':'海島民宿','C20':'天使投資新創','C21':'ETF 定期定額','C22':'自助洗衣店'}
 PLAN={'owner':'當老闆','partner':'出資','small':'小額方案'}
+HAND={'F01':'順手牽羊','F04':'單人來回機票','F05':'平安符','F06':'GPS 導航','F07':'彩券兌換券','F08':'幸運符','F10':'特休假'}
 LEVEL={'high':'高','mid':'中','low-random':'低（隨機派）','low-gambler':'低（賭徒）','low-cautious':'低（保守派）'}
 
 def raw_sheet(wb,name,recs):
@@ -75,7 +76,7 @@ def analysis_sheet(wb,name,sheet,last,meta,recs):
     summary=[('座位總數',f'=COUNTA({rng(sheet,"game",last)})','#,##0'),('勝場總數（應等於局數）',f'=SUM({W})','#,##0.00'),
              ('公平勝率（1/人數）',f'=1/B5','0.0%'),('平均結束季數',f'=AVERAGE({R})','0.0'),
              ('達標結束的局數',f'=COUNTIFS({rng(sheet,"reason",last)},"goal")/B5','#,##0'),('季數用完比淨資產的局數',f'=COUNTIFS({rng(sheet,"reason",last)},"progress")/B5','#,##0'),
-             ('買車率',f'=AVERAGE({rng(sheet,"car",last)})','0.0%'),('平均出國次數',f'=AVERAGE({rng(sheet,"flights",last)})','0.00'),('平均經過家鄉次數',f'=AVERAGE({rng(sheet,"homePasses",last)})','0.0'),('破產率',f'=AVERAGE({rng(sheet,"bankrupt",last)})','0.0%'),('平均選資產次數',f'=AVERAGE({rng(sheet,"assetCount",last)})','0.00'),('平均結束時資產價值(萬)',f'=AVERAGE({rng(sheet,"assetValue",last)})','#,##0.0'),('平均目標進度',f'=AVERAGE({rng(sheet,"progress",last)})','0.0%')]
+             ('買車率',f'=AVERAGE({rng(sheet,"car",last)})','0.0%'),('平均出國次數',f'=AVERAGE({rng(sheet,"flights",last)})','0.00'),('平均經過家鄉次數',f'=AVERAGE({rng(sheet,"homePasses",last)})','0.0'),('破產率',f'=AVERAGE({rng(sheet,"bankrupt",last)})','0.0%'),('平均選資產次數',f'=AVERAGE({rng(sheet,"assetCount",last)})','0.00'),('平均結束時資產價值(萬)',f'=AVERAGE({rng(sheet,"assetValue",last)})','#,##0.0'),('平均買彩券張數',f'=AVERAGE({rng(sheet,"lotteryBought",last)})','0.00'),('平均彩券獎金(萬)',f'=AVERAGE({rng(sheet,"lotteryWon",last)})','0.00'),('買過彩券的座位比例',f'=COUNTIFS({rng(sheet,"lotteryBought",last)},">0")/COUNTA({rng(sheet,"game",last)})','0.0%'),('平均用手牌次數',f'=AVERAGE({rng(sheet,"handCount",last)})','0.00'),('平均目標進度',f'=AVERAGE({rng(sheet,"progress",last)})','0.0%')]
     cells={}
     for k,f,fmt in summary:
         ws.cell(r,1,k).font=B;c=ws.cell(r,2,f);c.number_format=fmt;c.font=N;cells[k]=f'$B${r}';r+=1
@@ -95,6 +96,10 @@ def analysis_sheet(wb,name,sheet,last,meta,recs):
     if plans:
         r=group_table(ws,r,'依投資類機會卡方案（曾經選過）','對局中曾經選過該投資類機會卡（C15–C22）方案的座位（同一座位可能選過多種，所以座位數加總會超過總座位數）。屬相關而非因果。',sheet,last,'assetsTaken',[(p,f"{ASSET.get(p[:3],p[:3])}·{PLAN.get(p[4:],p[4:])}") for p in plans],fair,crit=lambda code:f'"*{code}*"')
         r=group_table(ws,r,'依是否選過投資類機會卡','選資產次數 > 0 與 = 0 的座位。',sheet,last,'assetCount',[('>0','選過資產'),('0','沒選過')],fair,crit=lambda code:f'"{code}"')
+    if any('handCount' in x for x in recs):
+        r=group_table(ws,r,'依好運卡手牌（曾經用過）','對局中曾經用過該張手牌的座位（平安符＝抵銷過災難；彩券兌換券＝路過彩券行時自動使用）。同一座位可能用過多種，屬相關而非因果。',sheet,last,'handUsed',[(k,v) for k,v in HAND.items()],fair,crit=lambda code:f'"*{code}*"')
+        r=group_table(ws,r,'依是否買過彩券','買彩券張數 > 0 與 = 0 的座位（不含兌換券的免費彩券）。',sheet,last,'lotteryBought',[('>0','買過彩券'),('0','沒買過')],fair,crit=lambda code:f'"{code}"')
+        r=group_table(ws,r,'依是否抽到天命加持','有沒有用好運卡「天命加持」多抽一張天命。',sheet,last,'extraDestinies',[('?*','有加持'),('','沒有')],fair,crit=lambda code:f'"{code}"' if code else '""')
     r=group_table(ws,r,'依是否有車','結束時有沒有車（受工作與收入影響，屬相關而非因果）。',sheet,last,'car',[(1,'有車'),(0,'沒車')],fair)
     r=group_table(ws,r,'依是否出國','結束時是否曾經出國（同樣是相關，不是因果）。',sheet,last,'flights',[('>0','出過國'),('0','沒出國')],fair,crit=lambda code:f'"{code}"')
     ws.freeze_panes='A3'

@@ -15,8 +15,8 @@ import {MAP} from './data.js';
 export const TABLE_SLOTS=5;
 export function createIsoBoard({table:tableMode=false,onCard=null}={}){
   const W=96,H=48,DEPTH=12,MARGIN=40,NS='http://www.w3.org/2000/svg';
-  const LABEL={home:'家鄉',fortune:'好運',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',exit:'出口',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國'};
-  const ICON={home:'⌂',fortune:'✦',market:'◎',chance:'?',loss:'⚠',airport:'✈',ramp:'⇢',exit:'⇠',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡'};
+  const LABEL={home:'家鄉',fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',exit:'出口',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國'};
+  const ICON={home:'⌂',fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',airport:'✈',ramp:'⇢',exit:'⇠',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡'};
   const iso=(x,y)=>({x:(x-y)*W/2,y:(x+y)*H/2});
   const unIso=p=>({gx:(p.x/(W/2)+p.y/(H/2))/2,gy:(p.y/(H/2)-p.x/(W/2))/2});
   const {n,k}=MAP;

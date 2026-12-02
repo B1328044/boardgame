@@ -72,7 +72,6 @@ export const JOBS=[
 export const DESTINIES=[
   {id:'D01',name:'看好你的富爸爸',icon:'👨‍👦',desc:'季收入比前一季增加時，爸爸發零用錢：增加額的一半（至少 1 萬）。'},
   {id:'D02',name:'學習天才',icon:'🧠',desc:'卡牌效果要求等待或停留時，少等一回合（受訓、車禍、國外受困）。'},
-  {id:'D03',name:'幸運星',icon:'🍀',desc:'好運卡的金額 ×1.5。'},
   {id:'D04',name:'鐵人體質',icon:'💪',desc:'所有增加的疲勞減半。'},
   {id:'D05',name:'人脈王',icon:'📇',desc:'工作卡的錄取擲骰 +1；搶別人的案子成功率 +15 個百分點。'},
   {id:'D06',name:'勤儉持家',icon:'🐷',desc:'生活費 −10%。'},
@@ -86,6 +85,7 @@ export const DESTINIES=[
 export const TILE_TYPES={
   home:{label:'家鄉',short:'Home'},
   fortune:{label:'好運',short:'Fortune'},
+  lottery:{label:'彩券行',short:'Lottery'},
   market:{label:'市場',short:'Market'},
   chance:{label:'機會',short:'Chance'},
   loss:{label:'災難',short:'Loss'},
@@ -97,9 +97,9 @@ export const TILE_TYPES={
   return:{label:'回國',short:'Return'},
   exit:{label:'出口',short:'Exit'}
 };
-// 主地圖 32 格（9×9 外圈，等角棋盤）：0 為家鄉（每次經過抽一張機會卡），9 為機場，12 為高速公路交流道，28 為高速公路出口。
+// 主地圖 32 格（9×9 外圈，等角棋盤）：0 為家鄉（每次經過抽一張機會卡），6 為彩券行（路過就能買），9 為機場，12 為高速公路交流道，28 為高速公路出口。
 // 走向：家鄉在畫面最下面的角，先沿右下邊往右角，再沿右上邊往頂角，繞過左角回家鄉。
-const LAYOUT=['chance','fortune','market','chance','loss','fortune','chance','market','airport','chance','fortune','ramp','chance','loss','market','fortune','chance','fortune','loss','chance','market','chance','fortune','chance','fortune','chance','loss','exit','market','chance','fortune'];
+const LAYOUT=['chance','fortune','market','chance','loss','lottery','chance','market','airport','chance','fortune','ramp','chance','loss','market','fortune','chance','fortune','loss','chance','market','chance','fortune','chance','fortune','chance','loss','exit','market','chance','fortune'];
 export const BOARD=[{type:'home'},...LAYOUT.map(type=>({type}))];
 // 高速公路：有車的玩家經過第 12 格交流道時改走這條，從中央斜穿 7 格到第 28 格出口（略過 13–27 格）；每經過一個收費站付 toll。
 export const HIGHWAY={from:12,to:28,tiles:['fortune','chance','toll','chance','fortune','toll','chance'].map(type=>({type})),toll:1};
@@ -114,20 +114,35 @@ export const MAP=(()=>{
 // 車子：有車的玩家，每個轉輪的 1／2／3 視為 4／5／6；可全額付清或貸款（頭期 20%，固定年息 3.5%，20 季攤還，明牌）。
 export const CAR={price:60,rolesPrice:100,downPct:20,rate:3.5,quarters:20,resale:.8,boost:{1:4,2:5,3:6}};
 
-/* ---------- Fortune：純運氣，必定獲利 ---------- */
-// weight 為抽中權重；cash 可依收入階層給不同金額。
+/* ---------- Fortune：好運卡 ---------- */
+// 抽到時只有本人看得到（蓋牌），做完決定才公布。weight 為抽中權重。
+// kind：instant 抽到就結算；hold 收進手牌（每人最多 HAND_LIMIT 張，蓋著），之後在對的時機才用。
+// use（手牌的使用時機）：turn 自己回合拉霸前或理財時；roll 只能在拉霸前；loss 抽到災難卡時；lottery 路過彩券行時自動使用。
+export const HAND_LIMIT=3;
 export const FORTUNE_CARDS=[
-  {id:'F01',name:'統一發票中 1,000 元',weight:30,cash:.1,desc:'對獎時發現中了六獎，小確幸。'},
-  {id:'F02',name:'撿到錢包物歸原主',weight:15,cash:.3,desc:'失主堅持要你收下謝禮。'},
-  {id:'F03',name:'長輩包紅包',weight:15,cash:1,desc:'過年回家，阿嬤偷偷塞了一包。'},
-  {id:'F04',name:'退稅入帳',weight:12,cash:{low:.5,office:1.5,exec:5,free:2},desc:'今年報稅多扣了，國稅局退錢。'},
-  {id:'F05',name:'尾牙抽中大獎',weight:10,cash:5,desc:'抽中一台機車，轉賣換現金。自由業則是大客戶年底送的紅包。'},
-  {id:'F06',name:'二手拍賣賺一筆',weight:10,cash:2,desc:'把家裡用不到的東西上網拍賣。'},
-  {id:'F07',name:'刮刮樂中 10 萬',weight:6,cash:10,desc:'順手買的刮刮樂，刮出十萬。'},
-  {id:'F08',name:'繼承遠房親戚遺產',weight:1.5,cash:{low:15,office:25,exec:60,free:25},desc:'從沒見過面的叔公留了一筆錢給你。金額約一季半的收入，足夠改善生活，但不會讓人一夕達標。'},
-  {id:'F09',name:'統一發票千萬特獎',weight:.15,cash:1000,desc:'千萬特獎！全台每期只有幾張。'},
-  {id:'F10',name:'威力彩頭獎',weight:.05,cash:3000,desc:'中獎機率約兩千兩百萬分之一，你就是那個人。'}
+  {id:'F01',name:'順手牽羊',icon:'🧤',weight:10,kind:'hold',use:'turn',take:3,desc:'自己回合使用：指定一位玩家，隨機偷走他一張手牌（只有你看得到偷到什麼）；對方沒有手牌時，改成拿走他 3 萬現金（不夠就拿光）。'},
+  {id:'F02',name:'天命加持',icon:'🔮',weight:6,kind:'instant',fallback:5,desc:'從剩下的天命牌堆再抽一張，兩張天命都有效；牌堆已經抽完的話改成現金 +5 萬。'},
+  {id:'F03',name:'普發現金',icon:'💸',weight:6,kind:'instant',cashAll:10,duration:4,decay:[1,.75,.5,.25],macro:{inflation:1},desc:'政府發錢！所有人現金 +10 萬，但錢變多、物價跟著漲：通膨 +1 個百分點，4 季內逐季消退。'},
+  {id:'F04',name:'單人來回機票',icon:'✈️',weight:10,kind:'hold',use:'roll',desc:'拉霸前使用：不用在機場、不用付機票錢，直接飛到國外入境。之後在國外拉霸前可以再用一次回程，直接飛回機場。去程、回程各用一次後才丟掉。'},
+  {id:'F05',name:'平安符',icon:'🧧',weight:12,kind:'hold',use:'loss',desc:'抽到災難卡時，先看到災難內容，再決定要不要燒掉平安符抵銷這張災難。'},
+  {id:'F06',name:'GPS 導航',icon:'🧭',weight:10,kind:'hold',use:'roll',maxMain:12,maxAbroad:6,desc:'拉霸前使用：這回合不拉霸，自己指定前進幾格（國內 1–12 格、國外 1–6 格），可以精準停在機場、彩券行，或避開災難格。'},
+  {id:'F07',name:'彩券兌換券',icon:'🎟️',weight:12,kind:'hold',use:'lottery',tickets:3,desc:'下次路過彩券行時自動使用，免費多拿 3 張彩券。'},
+  {id:'F08',name:'幸運符',icon:'🍀',weight:10,kind:'hold',use:'turn',bonus:2,desc:'自己回合啟用：下一次擲骰點數 +2（工作錄取、受訓應考、開分店、機會卡擲骰都算；拉霸與彩券不算）。'},
+  {id:'F09',name:'交換人生',icon:'🔄',weight:6,kind:'instant',desc:'可以指定一位玩家，和他交換天命卡；不想換也可以不換。'},
+  {id:'F10',name:'特休假',icon:'🏖️',weight:8,kind:'hold',use:'turn',fatigue:-40,desc:'自己回合使用：疲勞 −40，不用停一回合。'},
+  {id:'F11',name:'退稅入帳',icon:'🧾',weight:8,kind:'instant',cash:{low:.5,office:1.5,exec:5,free:2},desc:'今年報稅多扣了，國稅局退錢（依收入階層）。'},
+  {id:'F12',name:'繼承遠房親戚遺產',icon:'📜',weight:2,kind:'instant',cash:{low:15,office:25,exec:60,free:25},desc:'從沒見過面的叔公留了一筆錢給你。金額約一季半的收入，足夠改善生活，但不會讓人一夕達標。'}
 ];
+// 彩券行（主地圖第 6 格）：路過或停下都能買，每張固定 price 萬，每次最多 max 張，只能用現金。
+// 每張擲三顆骰子：三個 6 頭獎拿走累積彩金；其他三顆一樣二獎；順子（如 3-4-5）三獎；其他沒中。
+// 累積彩金從 start 萬起跳，每賣出一張 +add 萬，有人中頭獎後重設。
+export const LOTTERY={tile:6,price:2,max:5,start:50,add:1,second:10,third:2};
+export function lotteryPrize(dice){
+  const d=[...dice].sort((a,b)=>a-b);
+  if(d[0]===d[2])return d[0]===6?'jackpot':'second';
+  if(d[1]===d[0]+1&&d[2]===d[1]+1)return 'third';
+  return null;
+}
 
 /* ---------- Market：影響整個市場 ---------- */
 // macro：對成長率、通膨、失業率、股市的衝擊（依 decay 逐季衰減）；rateShock：直接調整政策利率。
@@ -331,5 +346,5 @@ export const ABROAD_CARDS=[
 // 依上一季結算的成長率決定景氣狀態：衰退時部分市場格變成災難格；過熱時好運格獎金加成。
 export const ECON_TILES={
   recession:{label:'衰退',growth:-1.5,flip:[3,21],to:'loss',text:'景氣衰退：第 3、21 格的市場格變成災難格'},
-  boom:{label:'過熱',growth:3.5,fortuneMultiplier:1.5,text:'景氣過熱：好運格獎金 ×1.5'}
+  boom:{label:'過熱',growth:3.5,fortuneMultiplier:1.5,text:'景氣過熱：好運卡的現金（退稅、遺產）×1.5'}
 };

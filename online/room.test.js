@@ -128,6 +128,8 @@ test('工作卡版：抽到工作卡時只有本人看到選項；可以應徵�
 test('工作卡版：剛好停在機場可以選擇出國；有車可以切換走不走高速公路',()=>{
   const r=J('WXYZ');const a=r.addHuman({name:'甲'}),b=r.addHuman({name:'乙'});r.start();drawDestinies(r);
   const g=r.game;g.players[0].cash=100;forceRoll(g,[4,5]);
+  // 先經過第 6 格彩券行：不買。
+  assert.equal(r.privateView(a.token).choice.kind,'lottery');r.act(a.token,{type:'choose',index:0});
   assert.equal(g.phase,'choice');const c=r.privateView(a.token).choice;
   assert.equal(c.kind,'airport');assert.equal(c.options[0].key,'fly');
   r.act(a.token,{type:'choose',index:0});
@@ -164,4 +166,31 @@ test('資產卡：手機看得到方案說明與行情，可以擴張與出售�
   g.phase='manage';
   const before=p.cash;r.act(a.token,{type:'sell',assetId:me.assets[0].id});
   assert.equal(p.cash,before+12);assert.equal(r.privateView(a.token).me.assets.length,0);
+});
+test('好運卡蓋牌：大螢幕與其他人看不到牌面，手機看得到；收進手牌後只公開張數，用出去才公布',()=>{
+  const r=new Room('FRTN',{variant:'jobs'});const a=r.addHuman({name:'甲'}),b=r.addHuman({name:'乙'});r.start();drawDestinies(r);
+  const g=r.game;g.queue=[{kind:'fortune'}];g.phase='draw';drawCard(g,'F01');
+  let pub=JSON.stringify(r.publicView());
+  assert.equal(r.publicView().game.card.hidden,true);assert.doesNotMatch(pub,/順手牽羊/);assert.equal(r.publicView().game.choiceKind,'fortune');
+  assert.doesNotMatch(JSON.stringify(r.privateView(b.token)),/順手牽羊/);
+  const c=r.privateView(a.token).choice;assert.equal(c.kind,'fortune');assert.equal(c.name,'順手牽羊');
+  r.act(a.token,{type:'choose',index:0});
+  pub=JSON.stringify(r.publicView());
+  assert.doesNotMatch(pub,/順手牽羊/);assert.equal(r.publicView().game.players[0].handCount,1);
+  const me=r.privateView(a.token).me;assert.equal(me.hand[0].name,'順手牽羊');assert.match(me.lastSecret,/順手牽羊/);
+  assert.doesNotMatch(JSON.stringify(r.privateView(b.token)),/順手牽羊/);
+  // 乙拿一張平安符，甲下回合偷走：乙知道被偷，大螢幕不知道偷到什麼。
+  g.players[1].hand.push({id:'h-x',cardId:'F05'});g.phase='manage';
+  r.act(a.token,{type:'useCard',handId:me.hand[0].id,targetId:'player-2'});
+  assert.equal(g.players[0].hand[0].cardId,'F05');
+  assert.doesNotMatch(JSON.stringify(r.publicView()),/平安符/);assert.match(r.publicView().game.hand.name,/順手牽羊/);
+  assert.match(r.privateView(a.token).me.lastHand.text,/平安符/);assert.doesNotMatch(r.privateView(b.token).me.lastHand.text,/平安符/);
+});
+test('彩券行：手機看到購買選項與彩金，大螢幕看到開獎結果',()=>{
+  const r=new Room('LOTT',{variant:'jobs'});const a=r.addHuman({name:'甲'}),b=r.addHuman({name:'乙'});r.start();drawDestinies(r);
+  const g=r.game;g.players[0].cash=20;forceRoll(g,[3,3]);
+  const c=r.privateView(a.token).choice;assert.equal(c.kind,'lottery');assert.equal(c.options.length,6);assert.match(c.desc,/累積彩金/);
+  assert.equal(r.publicView().game.choiceKind,'lottery');
+  r.act(a.token,{type:'choose',index:2});
+  assert.equal(r.publicView().game.lottery.last.tickets.length,2);assert.equal(g.players[0].cash>=16,true);
 });

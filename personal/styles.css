@@ -575,3 +575,27 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
 .asset-list .action-row{display:flex;flex-wrap:wrap;gap:6px}
 .asset-list .action-row button{flex:1 1 auto;font-size:12px}
 .asset-list .action-row button small{display:block;font-size:10px}
+
+/* ---------- 彩券行與好運卡手牌 ---------- */
+:root{--lottery:#c2416b}
+.dot.lottery{background:var(--lottery)}
+.t-lottery .iso-top,.t-lottery .iso-side{fill:#fbe3ea}
+.t-lottery .iso-lbl{fill:#a3304f}
+.card-scene.scope-lottery{--deck-dark:#9c2f52;--deck-light:#c2416b;--deck-shadow:#f2c6d3;--deck-edge:#fbe3ea}
+.viewer-card.scope-lottery{--deck-dark:#9c2f52;--deck-light:#e38aa5}
+.t-lottery{color:var(--lottery)}
+.tbl-card.tone-fortune .tbl-card-inner{fill:#fdf3d9;stroke:#c4922a}
+.lottery-pool{font-size:13px;font-weight:800;color:#9c2f52;margin:6px 0 0}
+.lottery-tickets{display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:10px 0 4px}
+.lottery-ticket{display:inline-flex;align-items:center;gap:3px;padding:5px 8px;border-radius:8px;background:#fff;border:1px solid #ecd2da;font-size:13px;font-weight:800;color:#5b4650}
+.lottery-ticket.win{background:#fff4d6;border-color:#e0b64c;color:#8c6512}
+.lottery-ticket small{font-size:10px;margin-left:4px}
+.hand-list{list-style:none;padding:0;margin:8px 0 0;display:flex;flex-direction:column;gap:8px}
+.hand-list li{background:#1c3542;border:1px solid #3d5a64;border-radius:9px;padding:9px 10px}
+.hand-list li b{font-size:12px}
+.hand-list li p{margin:4px 0 0}
+.hand-list select,.hand-list input{background:#203b48;color:#fff;border:1px solid #4b6670;border-radius:7px;font-size:11px;padding:5px 6px}
+.hand-quick{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:10px}
+.hand-quick input{width:64px;border-radius:7px;border:1px solid #d6dfda;padding:6px;font-size:13px}
+.hand-quick .card-continue{margin:0}
+.secret-note{font-size:11px;color:#8d6a7a;margin-top:6px}

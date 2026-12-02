@@ -2,8 +2,8 @@
 // 低：幾乎隨機，或只偏好一種選擇（隨機派／賭徒／保守派）
 // 中：想照最佳策略走，但估算有誤差、常常失誤
 // 高：幾乎不失誤地執行最佳策略
-import {ABROAD_CARDS,INSURANCE,INTERACT,diceOdds} from './data.js';
-import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue} from './engine.js';
+import {ABROAD_CARDS,INSURANCE,INTERACT,diceOdds,LOTTERY,CAR} from './data.js';
+import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue,hasDestiny,handCardBlock,movementPath,tileAt,ticketPrice,netWorth} from './engine.js';
 
 export const BOT_LEVELS={
   low:{label:'低',desc:'幾乎隨機，或只偏好一種選擇'},
@@ -103,7 +103,7 @@ function jobNet(p,job){
 export function jobValue(s,p,job){
   const c=job.cond||{},{need,bonus}=c.dice?examTarget(p,job):{need:0,bonus:0};
   const prob=c.dice?Math.max(0,Math.min(1,(7-(need-bonus))/6)):1;
-  const wait=Math.max(0,(c.wait||0)-(p.destinyId==='D02'?1:0));
+  const wait=Math.max(0,(c.wait||0)-(hasDestiny(p,'D02')?1:0));
   const gain=jobNet(p,job)-jobNet(p,jobOf(p));
   return prob*gain*Math.max(0,horizon(s)-wait-(c.wait?1:0))-(c.cost||0)-wait*TURN_VALUE;
 }
@@ -133,6 +133,13 @@ const playerOf=(s,id)=>s.players.find(x=>x.id===id);
 export function botChoice(s,p,rng=Math.random){
   const bot=p.bot||{level:'high'},pc=s.pendingChoice,card=pc.cardId?cardById(pc.cardId):null;
   const all=chanceOptions(s,p,card),opts=all.filter(o=>o.affordable),key=k=>opts.find(o=>o.key===k);
+  if(pc.kind==='lottery')return lotteryChoice(s,p,opts,bot,rng);
+  if(pc.kind==='fortune')return fortuneChoice(s,p,card,opts,bot,rng);
+  if(pc.kind==='ward'){
+    if(bot.level==='low')return (bot.style==='random'?pick(rng,opts):key(bot.style==='gambler'?'accept':'ward')).index;
+    const loss=lossValue(s,p,card);
+    return (loss>=(bot.level==='mid'?2+rng()*4:3)?key('ward'):key('accept')).index;
+  }
   if(pc.kind==='airport'){
     const fly=key('fly');if(!fly)return key('stay').index;
     if(bot.level==='low')return bot.style==='gambler'?fly.index:bot.style==='cautious'?key('stay').index:pick(rng,opts).index;
@@ -177,6 +184,113 @@ export function botChoice(s,p,rng=Math.random){
   return (best?.ev>0?best.o:opts.find(o=>o.stake===0)??opts.at(-1)).index;
 }
 
+/* ---------- 彩券、好運卡與手牌 ---------- */
+// 每張彩券的期望獎金：頭獎 1/216 × 彩金＋二獎 5/216 ×＋三獎 24/216 ×。
+export const lotteryEV=s=>((s.lottery?.pool??LOTTERY.start)+5*LOTTERY.second+24*LOTTERY.third)/216;
+function lotteryChoice(s,p,opts,bot,rng){
+  const most=opts.at(-1),cash=p.cash,buffer=bufferOf(p);
+  const upTo=n=>opts.filter(o=>o.tickets<=n).at(-1);
+  if(bot.level==='low'){
+    if(bot.style==='gambler')return upTo(Math.floor(Math.max(0,cash-1)/LOTTERY.price)).index;
+    if(bot.style==='cautious')return opts[0].index;
+    return rng()<.5?opts[0].index:pick(rng,opts).index;
+  }
+  // 中：偶爾手癢買一兩張；高：只有彩金高到期望值超過票價才買。
+  if(bot.level==='mid'&&rng()<.25)return upTo(1+Math.floor(rng()*2)).index;
+  if(lotteryEV(s)<=LOTTERY.price)return opts[0].index;
+  return upTo(Math.floor(Math.max(0,cash-buffer*2)/LOTTERY.price)).index;
+}
+// 天命卡的粗估強弱（模擬的勝率倍數）；學霸開局效果已經用掉，換過來沒有用。
+const DESTINY_VALUE={D01:1.2,D02:1,D04:1,D05:.9,D06:1.05,D07:.85,D08:.95,D09:.8,D10:1};
+// 手牌的粗估價值（萬元），用來決定手牌滿時丟哪張。
+export function handValue(s,p,cardId){
+  if(cardId==='F04')return Math.max(1,tripValue(s,p)+ticketPrice(s,p));
+  if(cardId==='F05')return 6;
+  if(cardId==='F06')return 3;
+  if(cardId==='F01')return 3;
+  if(cardId==='F07')return 3*lotteryEV(s);
+  if(cardId==='F08')return 2;
+  if(cardId==='F10')return p.fatigue>=40?4:2;
+  return 1;
+}
+function fortuneChoice(s,p,card,opts,bot,rng){
+  if(opts.length===1)return opts[0].index;
+  if(bot.level==='low'&&bot.style==='random')return pick(rng,opts).index;
+  if(card.id==='F09'){
+    const mine=DESTINY_VALUE[p.destinyId]??1;
+    let best=opts.find(o=>o.key==='pass'),bv=mine+(bot.level==='mid'?(rng()*2-1)*.1:0);
+    for(const o of opts.filter(o=>o.targetId)){const t=playerOf(s,o.targetId),v=(DESTINY_VALUE[t.destinyId]??1)+.02*goalProgress(s,t);if(v>bv+.05){best=o;bv=v}}
+    return best.index;
+  }
+  const keep=opts.find(o=>o.key==='keep');if(keep)return keep.index;
+  // 手牌滿了：丟掉價值最低的那張（如果新卡比較好）。
+  const nv=handValue(s,p,card.id);let best=opts.find(o=>o.key==='pass'),low=nv;
+  for(const o of opts.filter(o=>o.key==='swap')){const x=p.hand.find(h=>h.id===o.handId),v=handValue(s,p,x.cardId);if(v<low){low=v;best=o}}
+  return best.index;
+}
+// 災難卡對自己的粗估損失（萬元），決定要不要燒平安符。
+export function lossValue(s,p,card){
+  const pay=baseSalary(p);let x=0;
+  if(card.wipeInvestments){const inv=p.investments.reduce((t,i)=>t+(i.value||0),0)+(p.assets??[]).filter(a=>['share','rent','angel'].includes(a.type)).reduce((t,a)=>t+(a.value||0),0);x+=inv||val(card.cost,p.roleId)}
+  else if(card.cost)x+=val(card.cost,p.roleId)*(card.insurable&&p.insured?1-INSURANCE.coverage:1);
+  if(card.cashPct)x+=Math.min(card.cap??Infinity,Math.max(0,p.cash)*card.cashPct/100);
+  if(card.income)x+=pay*-card.income/100;
+  if(card.unemployed)x+=pay*val(card.unemployed,p.roleId)*(['low','office'].includes(p.roleId)?.4:1);
+  if(card.skip)x+=TURN_VALUE;
+  return x;
+}
+// 停在某一格的粗估價值（GPS 導航挑格子用）。
+function landValue(s,p,path){
+  let x=0;
+  for(const n of path){if(n.t==='main'&&n.i===0)x+=3}
+  const end=path.at(-1);if(!end)return x;
+  const t=tileAt(end.t,end.i,s).type;
+  if(t==='chance')x+=3;else if(t==='fortune')x+=3;else if(t==='abroad')x+=4;else if(t==='loss')x-=6;
+  else if(t==='airport'&&end.t==='main'){const v=tripValue(s,p)-ticketPrice(s,p);if(v>0&&p.cash>=ticketPrice(s,p))x+=v}
+  return x;
+}
+// 拉霸前：要不要先用手牌（機票、GPS）。回傳 {handId,arg} 或 null。
+export function botRollStep(s,p,memo,rng=Math.random){
+  if(memo.rollHand)return null;
+  memo.rollHand=true;
+  const bot=p.bot||{level:'high'};
+  for(const x of p.hand){
+    if(handCardBlock(s,p,x))continue;
+    if(x.cardId==='F04'){
+      if(x.leg==='return'){if(tripValue(s,p)<0||bot.level==='low'&&rng()<.3)return {handId:x.id}}
+      else if(bot.level==='low'?bot.style==='gambler'||rng()<.4:tripValue(s,p)>0)return {handId:x.id};
+    }
+    if(x.cardId==='F06'){
+      const max=p.track==='abroad'?6:12;
+      if(bot.level==='low'){if(rng()<.4)return {handId:x.id,arg:{steps:1+Math.floor(rng()*max)}};continue}
+      // 和隨便拉霸的平均比較，好很多才用。
+      let best=null,avg=0,n=0;
+      const reel=p.owns.car&&p.track!=='abroad'?[0,4,5,6,4,5,6]:[0,1,2,3,4,5,6];
+      for(const a of reel)for(const b of p.track==='abroad'?[0]:reel){avg+=landValue(s,p,movementPath(p,a+b));n++}
+      avg/=n;
+      for(let k=1;k<=max;k++){const v=landValue(s,p,movementPath(p,k));if(!best||v>best.v)best={k,v}}
+      if(best.v-avg>(bot.level==='mid'?2+rng()*4:3))return {handId:x.id,arg:{steps:best.k}};
+    }
+  }
+  return null;
+}
+// 理財時：順手牽羊、幸運符、特休假。
+function handManageStep(s,p,memo,bot,rng){
+  for(const x of p.hand){
+    if(memo.hand?.includes(x.id)||handCardBlock(s,p,x))continue;
+    (memo.hand??=[]).push(x.id);
+    if(x.cardId==='F08')return {type:'hand',handId:x.id};
+    if(x.cardId==='F10'&&(p.fatigue>=(bot.level==='low'?20:55)))return {type:'hand',handId:x.id};
+    if(x.cardId==='F01'){
+      const others=s.players.filter(t=>t!==p&&!t.bankrupt);
+      const score=t=>t.hand.length*3+Math.min(3,Math.max(0,t.cash))+(bot.level==='high'?5*goalProgress(s,t):0);
+      const t=bot.level==='low'?pick(rng,others):[...others].sort((a,b)=>score(b)-score(a))[0];
+      if(t&&(t.hand.length||t.cash>0))return {type:'hand',handId:x.id,arg:{targetId:t.id}};
+    }
+  }
+  return null;
+}
+
 /* ---------- 回應別人的合作邀請或搶案 ---------- */
 // 回傳 true＝答應合作／反制，false＝拒絕／不反制。
 export function botRespond(s,p,rng=Math.random){
@@ -202,6 +316,8 @@ export function botRespond(s,p,rng=Math.random){
 // memo 記住這回合已經考慮過的項目，避免重複操作。carPolicy 可在模擬中覆寫（'never'／'always'／'auto'）。
 export function botManageStep(s,p,memo,rng=Math.random,{carPolicy='auto'}={}){
   const bot=p.bot||{level:'high'},buffer=bufferOf(p);
+  const hand=handManageStep(s,p,memo,bot,rng);
+  if(hand)return hand;
   if(!memo.overtime){
     memo.overtime=true;
     const level=overtimeLevel(p,bot,rng);

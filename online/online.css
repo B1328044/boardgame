@@ -278,3 +278,5 @@ body.turn-flash::after{content:'';position:fixed;inset:0;pointer-events:none;z-i
 
 /* 個人版大螢幕：等角棋盤盡量填滿高度 */
 .host-board .iso-wrap{height:max(420px,calc(100vh - 250px))}
+
+.pub-tag.hand{background:#fdf3d9;color:#8c6512;border-color:#efdca8}

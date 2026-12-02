@@ -4,8 +4,8 @@
 //   預設全部為高難度 Bot；--levels 改為混合低／中／高難度。
 import {writeFileSync} from 'node:fs';
 import {DESTINIES,ROLES,GOAL} from './data.js';
-import {createGame,rollDice,drawEvent,resolveChoice,respond,responder,takeExam,endTurn,setOvertime,repayDebt,buyCar,buyHouse,netWorth,totalDebt,jobOf,goalProgress,chanceOptions,cardById,expandAsset,sellAsset} from './engine.js';
-import {makeBot,botChoice,botRespond,botManageStep} from './bot.js';
+import {createGame,rollDice,drawEvent,resolveChoice,respond,responder,takeExam,endTurn,setOvertime,repayDebt,buyCar,buyHouse,netWorth,totalDebt,jobOf,goalProgress,chanceOptions,cardById,expandAsset,sellAsset,useHandCard} from './engine.js';
+import {makeBot,botChoice,botRespond,botManageStep,botRollStep} from './bot.js';
 
 // 互動卡統計：每個選項被選幾次、回應結果。
 export const usage={};const count=k=>usage[k]=(usage[k]||0)+1;
@@ -17,7 +17,10 @@ function playTurn(s,rng,opts){
   if(opts.carPolicy==='mixed')opts={...opts,carPolicy:p.simCar};
   if(s.phase==='skip')return endTurn(s);
   if(s.phase==='exam')takeExam(s);
-  rollDice(s);
+  // 拉霸前可以先出手牌（來回機票、GPS 導航）。
+  const st=botRollStep(s,p,{},rng);
+  if(st){const c=p.hand.find(x=>x.id===st.handId)?.cardId;useHandCard(s,p.id,st.handId,st.arg);count(`手牌 ${c}`)}
+  if(s.phase==='roll')rollDice(s);
   let guard=0;
   while(s.status==='playing'&&['draw','choice','respond'].includes(s.phase)&&guard++<60){
     if(s.phase==='draw')drawEvent(s);
@@ -25,6 +28,9 @@ function playTurn(s,rng,opts){
       const pc=s.pendingChoice,card=pc.cardId?cardById(pc.cardId):null,i=botChoice(s,p,rng);
       if(card?.interactive){const o=chanceOptions(s,p,card)[i];count(`${card.id} ${o.kind==='invite'?'邀請':o.kind==='steal'?(o.betray?'搶（背叛）':'搶'):'不參與'}`)}
       if(card?.asset)count(`${card.id} ${chanceOptions(s,p,card)[i].key}`);
+      if(pc.kind==='fortune')count(`${card.id} ${chanceOptions(s,p,card)[i].key}`);
+      if(pc.kind==='lottery')count(`彩券 ${i} 張`);
+      if(pc.kind==='ward')count(`平安符 ${i===0?'使用':'不用'}`);
       resolveChoice(s,p.id,i);
     } else {
       const t=responder(s),r=s.pendingResponse,yes=botRespond(s,t,rng);
@@ -40,6 +46,7 @@ function playTurn(s,rng,opts){
     else if(step.type==='house')buyHouse(s,p.id);
     else if(step.type==='expand'){const r=expandAsset(s,p.id,step.assetId);count(`擴張 ${r.cardId} ${r.ok?'成功':'失敗'}`)}
     else if(step.type==='sell'){sellAsset(s,p.id,step.assetId);count('出售資產')}
+    else if(step.type==='hand'){const c=p.hand.find(x=>x.id===step.handId)?.cardId;useHandCard(s,p.id,step.handId,step.arg);count(`手牌 ${c}`)}
   }
   if(s.status==='playing')return endTurn(s);
 }
@@ -59,14 +66,16 @@ export function runSim(games,size,{quiet=false,offset=0,maxRounds=24,levels=null
       const share=s.winnerIds.includes(p.id)?1/s.winnerIds.length:0,job=jobOf(p);
       const key=p.bot.level==='low'?`low-${p.bot.style}`:p.bot.level;
       (byLevel[key]??={seats:0,wins:0}).seats++;byLevel[key].wins+=share;
-      byDestiny[p.destinyId].seats++;byDestiny[p.destinyId].wins+=share;
+      if(byDestiny[p.destinyId]){byDestiny[p.destinyId].seats++;byDestiny[p.destinyId].wins+=share}
       const jk=variant==='roles'?p.roleId:job.id;
       (byJob[jk]??={name:job.name,seats:0,wins:0}).seats++;byJob[jk].wins+=share;
       if(p.simCar){(byCarPolicy[p.simCar]??={seats:0,wins:0}).seats++;byCarPolicy[p.simCar].wins+=share}
       if(p.owns.car){carSeats++;carWins+=share}flights+=p.stats.flights;
-      records?.push({game:offset+g+1,players:size,seat:seat+1,variant,level:p.bot.level,style:p.bot.style||'',destiny:p.destinyId,
+      records?.push({game:offset+g+1,players:size,seat:seat+1,variant,level:p.bot.level,style:p.bot.style||'',destiny:p.destinyId||'',
         job:variant==='roles'?p.roleId:job.id,jobName:job.name,tier:p.roleId,jobsTaken:p.stats.jobs.length,car:p.owns.car?1:0,carPolicy:p.simCar||carPolicy,flights:p.stats.flights,homePasses:p.stats.homePasses,
         assetsTaken:(p.stats.assetCards||[]).join(' '),assetCount:(p.stats.assetCards||[]).length,assetsHeld:(p.assets||[]).map(a=>`${a.cardId}-${a.key}`).join(' '),assetValue:Math.round((p.assets||[]).reduce((t,a)=>t+(a.value||0),0)*100)/100,
+        extraDestinies:(p.extraDestinies||[]).join(' '),lotteryBought:p.stats.lotteryBought||0,lotteryWon:p.stats.lotteryWon||0,
+        handUsed:Object.entries(p.stats.handUsed||{}).map(([k,n])=>Array(n).fill(k).join(' ')).join(' '),handCount:Object.values(p.stats.handUsed||{}).reduce((t,n)=>t+n,0),
         cash:p.cash,debt:totalDebt(p),netWorth:netWorth(p),progress:goalProgress(s,p),bankrupt:p.bankrupt?1:0,win:Math.round(share*10000)/10000,rounds:s.round,reason:s.winReason});
     });
   }

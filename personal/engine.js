@@ -1,4 +1,4 @@
-import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ECONOMY,INSURANCE,FATIGUE,OVERTIME,CREDIT,CENTRAL_BANK_RULES,RATE_BOUNDS,ECON_TILES,INTERACT,ASSET_CARDS,ASSET_JOBS,diceOdds} from './data.js';
+import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ECONOMY,INSURANCE,FATIGUE,OVERTIME,CREDIT,CENTRAL_BANK_RULES,RATE_BOUNDS,ECON_TILES,INTERACT,ASSET_CARDS,ASSET_JOBS,diceOdds,HAND_LIMIT,LOTTERY,lotteryPrize} from './data.js';
 
 // 兩種玩法共用同一套引擎：
 //   jobs（A 工作卡版）：所有人從基本工作與學貸開始，靠工作卡換工作，淨資產先到目標者獲勝。
@@ -14,7 +14,9 @@ export const jobById=id=>id?JOBS.find(j=>j.id===id)??ASSET_JOBS.find(j=>j.id===i
 const roleJob=r=>({id:`R-${r.id}`,name:r.title,icon:r.icon,tier:r.id,salary:r.salary,living:r.living,bonusMonths:r.bonusMonths,desc:r.story,role:true});
 export const jobOf=p=>p.variant==='roles'?roleJob(roleById(p.roleId)):jobById(p.jobId);
 export const destinyById=id=>DESTINIES.find(d=>d.id===id);
-export const hasDestiny=(p,id)=>p.destinyId===id;
+// 天命卡：開局那張（destinyId）加上好運卡「天命加持」多抽的（extraDestinies）都有效。
+export const hasDestiny=(p,id)=>p.destinyId===id||!!p.extraDestinies?.includes(id);
+export const destinyIds=p=>[p.destinyId,...(p.extraDestinies??[])].filter(Boolean);
 export const cardById=id=>[...FORTUNE_CARDS,...MARKET_EVENTS,...CHANCE_CARDS,...LOSS_CARDS,...JOBS,...ABROAD_CARDS,...ASSET_CARDS].find(c=>c.id===id);
 export const isAssetCard=card=>!!card?.asset;
 export const isJobCard=card=>!!card&&card.id.startsWith('J');
@@ -25,6 +27,9 @@ const weightedPick=(state,items)=>{const total=items.reduce((s,x)=>s+x.weight,0)
 const pickOutcome=(state,outcomes)=>{let r=nextRandom(state);for(const o of outcomes){r-=o.p;if(r<0)return o}return outcomes.at(-1)};
 const d6=state=>1+Math.floor(nextRandom(state)*6);
 const rollN=(state,n)=>{let sum=0;for(let k=0;k<n;k++)sum+=d6(state);return sum};
+const rollEach=(state,n)=>Array.from({length:n},()=>d6(state));
+// 幸運符：啟用後下一次擲骰（工作錄取、應考、開分店、機會卡）點數 +2，用掉就歸零。
+const useLuck=p=>{const b=p.luckBonus||0;p.luckBonus=0;return b};
 const playerById=(state,id)=>state.players.find(p=>p.id===id);
 const current=state=>state.players[state.turnIndex];
 const say=(state,text)=>state.log.unshift(`第 ${state.round} 季｜${text}`);
@@ -47,7 +52,7 @@ export function tileAt(track,i,state){
 export const tileType=(state,i,track='main')=>tileAt(track,i,state).type;
 export const tileFlipped=(state,i,track='main')=>!!tileAt(track,i,state).flipped;
 export const nodeKey=n=>`${n.t}-${n.i}`;
-const TILE_NAMES={home:'家鄉',fortune:'好運',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',exit:'出口'};
+const TILE_NAMES={home:'家鄉',fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',exit:'出口'};
 export function tileLabel(track,i,state){if(typeof track==='number'){state=i;i=track;track='main'}const t=tileAt(track,i,state).type;return `${track==='highway'?'高速公路·':track==='abroad'?'國外·':''}${TILE_NAMES[t]}`}
 export function nextNode(n,p){
   if(n.t==='main'){if(n.i===HIGHWAY.from&&p.owns.car&&p.useHighway)return {t:'highway',i:0};return {t:'main',i:(n.i+1)%BOARD.length}}
@@ -84,7 +89,7 @@ export function createGame({players,seed=Date.now(),maxRounds=24,dealDestinies=f
   // 天命卡：先發指定的，其餘從牌堆隨機發（不重複）。
   const pool=DESTINIES.map(d=>d.id).filter(id=>!players.some(p=>p.destinyId===id));
   for(let i=pool.length-1;i>0;i--){const j=Math.floor(nextRandom(state)*(i+1));[pool[i],pool[j]]=[pool[j],pool[i]]}
-  state.destinyDeck=pool;state.destinySeq=0;state.lastDestiny=null;state.turnCards=[];
+  state.destinyDeck=pool;state.destinySeq=0;state.lastDestiny=null;state.turnCards=[];state.lottery={pool:LOTTERY.start,sold:0,jackpots:0};state.handSeq=0;
   state.players=players.map((p,i)=>newPlayer(p,names[i],i,variant));
   say(state,variant==='roles'?'對局開始，每個人扮演自己選的角色。':'對局開始，所有人都從基本工作與學貸起步。');
   for(const [i,p] of state.players.entries()){const id=players[i].destinyId||(dealDestinies?pool.shift():null);if(id)assignDestiny(state,p,id)}
@@ -117,7 +122,8 @@ function newPlayer({bot,roleId},name,i,variant){
   return {id:`player-${i+1}`,name,variant,bot:bot?{level:bot.level,...(bot.style?{style:bot.style}:{})}:null,color:i,destinyId:null,jobId:null,roleId:r?r.id:BASE_JOB.tier,
     track:'main',position:0,cash:r?r.cash:START.cash,debts,initialDebt:debts.reduce((s,d)=>s+d.balance,0),salaryFactor:1,fatigue:0,overtime:0,insured:false,investments:[],assets:[],effects:[],flatIncomes:[],pendingSalary:[],delayedCash:[],
     unemployedRounds:0,waitTurns:0,waitReason:null,training:null,streak:0,bestStreak:0,feuds:[],stealImmuneUntil:0,lastIncome:null,lastNet:null,lastBreakdown:null,
-    owns:{car:false,house:false},carValue:0,useHighway:true,bankrupt:false,history:[],stats:{flights:0,homePasses:0,jobs:[]}};
+    owns:{car:false,house:false},carValue:0,useHighway:true,bankrupt:false,history:[],stats:{flights:0,homePasses:0,jobs:[],lotteryBought:0,lotteryWon:0,handUsed:{}},
+    hand:[],extraDestinies:[],luckBonus:0,freeTickets:0};
 }
 
 /* ---------- 計算工具 ---------- */
@@ -232,7 +238,7 @@ export function expandAsset(state,playerId,assetId,forced){
   const info=expandInfo(state,p,a);
   if(!info)throw Error('這項資產不能擴張。');
   if(info.reason)throw Error(info.reason);
-  const roll=forced??d6(state),ok=roll>=info.dice,card=cardById(a.cardId);
+  const roll=forced??d6(state)+useLuck(p),ok=roll>=info.dice,card=cardById(a.cardId);
   a.lastTry=state.round;
   if(ok){p.cash=round2(p.cash-info.cost);a.level=(a.level||0)+1;a.spent=round2((a.spent||0)+info.cost);a.value=assetValue(state,a)}
   state.lastExpand={assetId,cardId:a.cardId,roll,need:info.dice,ok,label:info.label};
@@ -315,13 +321,20 @@ export function rollDice(state,forced){
   const p=current(state);
   const reels=forced??[0,0].map(()=>Math.floor(nextRandom(state)*7));
   if(reels.length!==2||reels.some(n=>!Number.isInteger(n)||n<0||n>6))throw Error('拉霸須有兩個 0–6 的數字。');
-  const eff=effectiveReels(p,reels),dice=eff[0]+eff[1],from={t:p.track,i:p.position},path=movementPath(p,dice);
-  state.dice=dice;state.reels=[...reels];state.effReels=eff;state.lastDraw=null;state.lastResult=null;state.queue=[];
+  const eff=effectiveReels(p,reels),dice=eff[0]+eff[1];
+  state.reels=[...reels];state.effReels=eff;
   const boosted=eff.some((v,k)=>v!==reels[k])&&p.track!=='abroad';
   say(state,`${p.name}拉出 ${reels.join(' + ')}${boosted?`（有車加成為 ${eff.join(' + ')}）`:p.track==='abroad'?'（國外只算第一個轉輪）':''}，${dice?`前進 ${dice} 格`:'停留原地'}。`);
-  let homePasses=0,tolls=0;
+  return moveBy(state,p,dice,{reels,eff});
+}
+// 前進 dice 格並把途中與終點的事件排進佇列（拉霸與 GPS 導航共用）。
+function moveBy(state,p,dice,extra={}){
+  const from={t:p.track,i:p.position},path=movementPath(p,dice);
+  state.dice=dice;state.lastDraw=null;state.lastResult=null;state.queue=[];
+  let homePasses=0,tolls=0,lottery=false;
   for(const n of path){
     if(n.t==='main'&&n.i===0)homePasses++;
+    if(n.t==='main'&&n.i===LOTTERY.tile)lottery=true;
     if(n.t==='highway'&&HIGHWAY.tiles[n.i].type==='toll')tolls++;
   }
   const end=path.at(-1)??from;
@@ -341,8 +354,10 @@ export function rollDice(state,forced){
     if(hasDestiny(p,'D10')){p.cash=round2(p.cash+2);say(state,`${p.name}經過家鄉，家人塞了 2 萬。`)}
   }
   if(homePasses)say(state,`${p.name}經過家鄉，可以抽 ${homePasses} 張機會卡。`);
+  // 彩券行：路過或停下都能買，排在這一步所有事件的最前面。
+  if(lottery)state.queue.unshift({kind:'lottery'});
   advanceQueue(state);
-  return {dice,reels,eff,path,from};
+  return {dice,...extra,path,from};
 }
 // 依佇列決定下一步：還有卡要抽就進入 draw；機場直接進入選擇；都處理完進入 manage。
 function advanceQueue(state){
@@ -352,6 +367,14 @@ function advanceQueue(state){
   if(state.queue[0].kind==='airport'){
     state.queue.shift();
     state.pendingChoice={kind:'airport',playerId:p.id};state.phase='choice';
+    return;
+  }
+  if(state.queue[0].kind==='lottery'){
+    state.queue.shift();
+    // 彩券兌換券：路過彩券行時自動使用。
+    const k=p.hand.findIndex(x=>cardById(x.cardId)?.use==='lottery');
+    if(k>=0){const c=cardById(p.hand[k].cardId);p.hand.splice(k,1);p.freeTickets=(p.freeTickets||0)+c.tickets;countUse(p,c.id);say(state,`${p.name}拿出「${c.name}」，免費多拿 ${c.tickets} 張彩券。`)}
+    state.pendingChoice={kind:'lottery',playerId:p.id};state.phase='choice';
     return;
   }
   state.phase='draw';
@@ -375,12 +398,13 @@ export function drawEvent(state,forcedId){
   state.drawSeq=(state.drawSeq||0)+1;
   const keep=x=>{(state.turnCards??=[]).push(x.id);return x};
   if(type==='fortune'){
-    const card=keep(forced??weightedPick(state,FORTUNE_CARDS)),boom=economyRegime(state)==='boom',lucky=hasDestiny(p,'D03');
-    const amount=round2(val(card.cash,p.roleId)*(boom?ECON_TILES.boom.fortuneMultiplier:1)*(lucky?1.5:1));
-    p.cash=round2(p.cash+amount);
-    const extra=[boom?`景氣過熱 ×${ECON_TILES.boom.fortuneMultiplier}`:'',lucky?'幸運星 ×1.5':''].filter(Boolean).join('、');
-    state.lastDraw={type,cardId:card.id,note,seq:state.drawSeq};state.lastResult={text:`現金 +${money(amount)}${extra?`（${extra}）`:''}`,cash:amount};
-    say(state,`${p.name}抽到「${card.name}」，現金 +${money(amount)}${extra?`（${extra}）`:''}。`);
+    // 蓋牌：只有抽卡的人看得到，做完決定才公布（收進手牌的卡用掉之前都不公開）。
+    const card=forced??weightedPick(state,FORTUNE_CARDS);
+    state.lastDraw={type,cardId:card.id,note,seq:state.drawSeq,hidden:true};
+    state.pendingChoice={kind:'fortune',cardId:card.id,playerId:p.id};
+    say(state,`${p.name}抽到一張好運卡。`);
+    state.phase='choice';
+    return state.lastDraw;
   } else if(type==='market'){
     const card=keep(forced??MARKET_EVENTS[Math.floor(nextRandom(state)*MARKET_EVENTS.length)]);
     applyMarket(state,card);
@@ -394,8 +418,14 @@ export function drawEvent(state,forcedId){
     return state.lastDraw;
   } else if(type==='loss'){
     const card=keep(forced??LOSS_CARDS[Math.floor(nextRandom(state)*LOSS_CARDS.length)]);
-    applyLoss(state,p,card);
     state.lastDraw={type,cardId:card.id,note,seq:state.drawSeq};
+    // 平安符：先看到災難內容，再決定要不要燒掉平安符抵銷。
+    if(p.hand.some(x=>cardById(x.cardId)?.use==='loss')){
+      state.pendingChoice={kind:'ward',cardId:card.id,playerId:p.id};state.phase='choice';
+      say(state,`${p.name}抽到災難卡「${card.name}」。`);
+      return state.lastDraw;
+    }
+    applyLoss(state,p,card);
   } else if(type==='abroad'){
     const card=keep(forced??weightedPick(state,ABROAD_CARDS));
     applyAbroad(state,p,card);
@@ -597,7 +627,15 @@ export function jobConditionText(job){
 }
 // 選項清單。互動卡的選項會依其他（未破產的）玩家展開成多個；不能選的對象會附上原因。
 export function chanceOptions(state,p,card){
-  if(state.pendingChoice?.kind==='airport'&&!card){
+  const pk=state.pendingChoice?.kind;
+  if(pk==='lottery')return lotteryOptions(state,p);
+  if(pk==='fortune')return fortuneOptions(state,p,card);
+  if(pk==='ward'){
+    const ward=cardById(p.hand.find(x=>cardById(x.cardId)?.use==='loss')?.cardId);
+    return [{index:0,key:'ward',label:`燒掉「${ward?.name??'平安符'}」抵銷這張災難`,stake:0,affordable:true,outcomes:[],reason:''},
+      {index:1,key:'accept',label:'不用，自己承受',stake:0,affordable:true,outcomes:[],reason:''}];
+  }
+  if(pk==='airport'&&!card){
     const price=ticketPrice(state,p);
     return [{index:0,key:'fly',label:price?`買機票出國（${money(price)}）`:'免費出國',stake:price,affordable:price<=0||p.cash>=price,outcomes:[],reason:''},
       {index:1,key:'stay',label:'不出國',stake:0,affordable:true,outcomes:[],reason:''}];
@@ -654,7 +692,26 @@ export function resolveChoice(state,playerId,index){
   if(opt.reason)throw Error(opt.reason);
   if(!opt.affordable)throw Error(`現金不足，需要 ${money(opt.stake)}。`);
   let text='',cash=0;
-  if(pc.kind==='airport'){
+  if(pc.kind==='lottery'){const r=buyLottery(state,p,opt.tickets);text=r.text;cash=r.cash}
+  else if(pc.kind==='fortune'){
+    const r=resolveFortune(state,p,card,opt);
+    text=r.text;cash=r.cash;
+    if(r.secret){
+      state.lastResult={text:r.publicText,cash:0,option:'',privateText:text,playerId:p.id};
+      state.pendingChoice=null;advanceQueue(state);return {key:opt.key};
+    }
+  }
+  else if(pc.kind==='ward'){
+    if(opt.key==='ward'){
+      const k=p.hand.findIndex(x=>cardById(x.cardId)?.use==='loss'),w=cardById(p.hand[k].cardId);
+      p.hand.splice(k,1);countUse(p,w.id);text=`燒掉「${w.name}」，「${card.name}」被抵銷了，沒有任何損失。`;
+      say(state,`${p.name}拿出「${w.name}」，抵銷了災難「${card.name}」。`);
+    } else {
+      state.pendingChoice=null;applyLoss(state,p,card);
+      checkGoal(state,p);advanceQueue(state);return {key:opt.key};
+    }
+  }
+  else if(pc.kind==='airport'){
     if(opt.key==='fly'){p.cash=round2(p.cash-opt.stake);p.track='abroad';p.position=0;p.stats.flights++;flightCuts(state,p);text=`${opt.stake?`付了 ${money(opt.stake)} 機票，`:''}飛到國外！之後在國外只用一個轉輪移動。`;cash=-opt.stake}
     else text='留在國內。';
     say(state,`${p.name}在機場：${text}`);
@@ -675,7 +732,7 @@ export function resolveChoice(state,playerId,index){
         const w=addWait(p,c.wait,`準備「${card.name}」`);
         text=w?`開始受訓，停留 ${w} 回合後擲骰應考（需 ≥ ${c.dice}）。`:`學習天才不用等，下回合直接應考（需 ≥ ${c.dice}）。`;
       } else if(c.dice){
-        const {need,bonus}=examTarget(p,card),roll=d6(state),ok=roll+bonus>=need;
+        const {need,bonus}=examTarget(p,card),roll=d6(state)+useLuck(p),ok=roll+bonus>=need;
         state.lastExam={jobId:card.id,roll,bonus,need,ok};
         if(ok){setJob(state,p,card.id);text=`擲出 ${roll}${bonus?`＋${bonus}`:''}，錄取！`}
         else text=`擲出 ${roll}${bonus?`＋${bonus}`:''}，沒有錄取${c.cost?'，學費不退':''}。`;
@@ -701,7 +758,7 @@ export function resolveChoice(state,playerId,index){
     p.cash=round2(p.cash-opt.stake);
     // 有骰子的選項：擲 opt.dice 顆骰子，看點數落在哪個結果的範圍。
     let roll=null,o;
-    if(opt.dice&&opt.outcomes.some(x=>x.roll)){roll=rollN(state,opt.dice);o=opt.outcomes.find(x=>roll>=x.roll[0]&&roll<=x.roll[1])}
+    if(opt.dice&&opt.outcomes.some(x=>x.roll)){roll=Math.min(6*opt.dice,rollN(state,opt.dice)+useLuck(p));o=opt.outcomes.find(x=>roll>=x.roll[0]&&roll<=x.roll[1])}
     else o=pickOutcome(state,opt.outcomes);
     const before=p.cash;
     applyEffects(state,p,o,opt.stake);
@@ -733,13 +790,194 @@ function applyEffects(state,p,o,stake){
 export function takeExam(state,forced){
   if(state.status!=='playing'||state.phase!=='exam')throw Error('現在不需要應考。');
   const p=current(state),job=jobById(p.training.jobId),{need,bonus}=examTarget(p,job);
-  const roll=forced??d6(state),ok=roll+bonus>=need;
+  const roll=forced??d6(state)+useLuck(p),ok=roll+bonus>=need;
   state.lastExam={jobId:job.id,roll,bonus,need,ok};
   p.training=null;
   if(ok)setJob(state,p,job.id);
   else say(state,`${p.name}應考「${job.name}」擲出 ${roll}${bonus?`＋${bonus}`:''}（需 ≥ ${need}），沒有通過，工作卡洗回牌堆。`);
   state.phase='roll';
   return state.lastExam;
+}
+
+/* ---------- 彩券行 ---------- */
+export function lotteryOptions(state,p){
+  const free=p.freeTickets||0,L=LOTTERY,list=[];
+  for(let n=0;n<=L.max;n++){
+    const stake=n*L.price,label=n?`買 ${n} 張（${money(stake)}）${free?`＋免費 ${free} 張`:''}`:free?`只用免費的 ${free} 張`:'不買';
+    list.push({index:n,key:n?'buy':'skip',tickets:n,label,stake,outcomes:[],reason:'',affordable:stake<=0||p.cash>=stake});
+  }
+  return list;
+}
+function buyLottery(state,p,n){
+  const L=LOTTERY,free=p.freeTickets||0,cost=round2(n*L.price),lo=state.lottery??=({pool:L.start,sold:0,jackpots:0});
+  if(cost>0&&cost>p.cash)throw Error(`現金不足，需要 ${money(cost)}。`);
+  p.cash=round2(p.cash-cost);p.freeTickets=0;
+  lo.pool=round2(lo.pool+n*L.add);lo.sold+=n;p.stats.lotteryBought=(p.stats.lotteryBought||0)+n;
+  const tickets=[];let won=0;
+  for(let k=0;k<n+free;k++){
+    const dice=rollEach(state,3),prize=lotteryPrize(dice);
+    let amount=0;
+    if(prize==='jackpot'){amount=lo.pool;lo.pool=L.start;lo.jackpots++}
+    else if(prize==='second')amount=L.second;
+    else if(prize==='third')amount=L.third;
+    won=round2(won+amount);tickets.push({dice,prize,amount});
+  }
+  p.cash=round2(p.cash+won);p.stats.lotteryWon=round2((p.stats.lotteryWon||0)+won);
+  state.lastLottery={playerId:p.id,tickets,pool:lo.pool,seq:(state.lastLottery?.seq||0)+1};
+  const total=n+free;
+  if(!total){say(state,`${p.name}經過彩券行，沒有買彩券。`);return {text:'沒有買彩券。',cash:0}}
+  const NAME={jackpot:'頭獎',second:'二獎',third:'三獎'};
+  const hits=tickets.filter(t=>t.prize).map(t=>`${t.dice.join('-')} ${NAME[t.prize]} ${money(t.amount)}`);
+  const text=`${total} 張彩券：${tickets.map(t=>t.dice.join('-')).join('、')}。${hits.length?`中了 ${hits.join('、')}！`:'全部沒中。'}`;
+  say(state,`${p.name}在彩券行${n?`花 ${money(cost)} `:''}買了 ${total} 張彩券${free?`（含免費 ${free} 張）`:''}：${hits.length?`中了 ${hits.join('、')}！`:'全部沒中'}。目前累積彩金 ${money(lo.pool)}。`);
+  return {text,cash:round2(won-cost)};
+}
+
+/* ---------- 好運卡與手牌 ---------- */
+const countUse=(p,id)=>{const u=(p.stats.handUsed??={});u[id]=(u[id]||0)+1};
+const fortuneCash=(state,card,p)=>round2(val(card.cash,p.roleId)*(economyRegime(state)==='boom'?ECON_TILES.boom.fortuneMultiplier:1));
+export function fortuneOptions(state,p,card){
+  const list=[];
+  if(card.kind==='hold'){
+    if(p.hand.length<HAND_LIMIT)list.push({key:'keep',label:'收進手牌（蓋著）'});
+    else {
+      for(const [k,x] of p.hand.entries())list.push({key:'swap',handId:x.id,label:`丟掉「${cardById(x.cardId)?.name??x.cardId}」，改收這張`,swap:k});
+      list.push({key:'pass',label:'手牌已滿，不要這張'});
+    }
+  } else if(card.id==='F09'){
+    for(const t of state.players.filter(x=>x.id!==p.id&&!x.bankrupt)){
+      const d=destinyById(t.destinyId);
+      list.push({key:'swap-destiny',targetId:t.id,label:`和 ${t.name} 交換天命（${d?`${d.icon} ${d.name}`:'對方沒有天命卡'}）`,reason:!d?'對方沒有天命卡':!p.destinyId?'你沒有天命卡可以交換':''});
+    }
+    list.push({key:'pass',label:'不換'});
+  } else {
+    const cash=card.cash?fortuneCash(state,card,p):0;
+    list.push({key:'take',label:card.id==='F02'?(state.destinyDeck.length?'再抽一張天命卡':`天命牌堆已空，改拿 ${money(card.fallback)}`):card.id==='F03'?`所有人 +${money(card.cashAll)}`:`領取 ${money(cash)}${economyRegime(state)==='boom'?`（景氣過熱 ×${ECON_TILES.boom.fortuneMultiplier}）`:''}`});
+  }
+  return list.map((o,index)=>({stake:0,outcomes:[],reason:'',...o,index,affordable:!o.reason}));
+}
+function addHand(state,p,cardId){
+  const x={id:`h-${(state.handSeq=(state.handSeq||0)+1)}`,cardId};
+  p.hand.push(x);return x;
+}
+function resolveFortune(state,p,card,opt){
+  const reveal=()=>{state.lastDraw={...state.lastDraw,hidden:false};(state.turnCards??=[]).push(card.id)};
+  let text='',cash=0;
+  if(opt.key==='keep'||opt.key==='swap'){
+    if(opt.key==='swap')p.hand=p.hand.filter(x=>x.id!==opt.handId);
+    addHand(state,p,card.id);
+    text=`把「${card.name}」收進手牌${opt.key==='swap'?'（丟掉了一張舊的）':''}。`;
+    say(state,`${p.name}把一張好運卡收進手牌${opt.key==='swap'?'，並丟掉一張舊的':''}。`);
+    return {text,cash,secret:true,publicText:`${p.name}把一張好運卡收進手牌。`};
+  }
+  if(opt.key==='pass'){
+    if(card.id==='F09'){reveal();text='決定不交換天命。';say(state,`${p.name}抽到「${card.name}」，但決定不換。`);return {text,cash}}
+    text=`放棄了「${card.name}」。`;say(state,`${p.name}放棄了一張好運卡。`);
+    return {text,cash,secret:true,publicText:`${p.name}放棄了一張好運卡。`};
+  }
+  reveal();
+  if(card.id==='F02'){
+    const id=state.destinyDeck.shift();
+    if(id){
+      (p.extraDestinies??=[]).push(id);
+      if(id==='D09')for(const d of p.debts)if(d.type==='student')d.balance=round2(d.balance/2);
+      const d=destinyById(id);text=`多抽到天命卡「${d.icon} ${d.name}」，兩張天命都有效！`;
+      state.destinySeq=(state.destinySeq||0)+1;state.lastDestiny={playerId:p.id,destinyId:id,seq:state.destinySeq,extra:true};
+    } else {p.cash=round2(p.cash+card.fallback);cash=card.fallback;text=`天命牌堆已經抽完，改拿 ${money(card.fallback)}。`}
+  } else if(card.id==='F03'){
+    for(const x of state.players.filter(x=>!x.bankrupt))x.cash=round2(x.cash+card.cashAll);
+    state.marketActive.push({eventId:card.id,startedRound:state.round});
+    cash=card.cashAll;text=`所有人現金 +${money(card.cashAll)}；通膨 +${card.macro.inflation} 個百分點，4 季內逐季消退。`;
+    for(const x of state.players)checkGoal(state,x);
+  } else if(card.id==='F09'){
+    const t=playerById(state,opt.targetId),a=p.destinyId,b=t.destinyId;
+    p.destinyId=b;t.destinyId=a;
+    text=`和 ${t.name} 交換天命：你拿到「${destinyById(b).name}」，${t.name}拿到「${destinyById(a).name}」。`;
+  } else if(card.cash){
+    cash=fortuneCash(state,card,p);p.cash=round2(p.cash+cash);
+    text=`現金 +${money(cash)}${economyRegime(state)==='boom'?`（景氣過熱 ×${ECON_TILES.boom.fortuneMultiplier}）`:''}。`;
+  }
+  say(state,`${p.name}抽到好運卡「${card.name}」：${text}`);
+  return {text,cash};
+}
+// 手牌現在能不能用；不能用時回傳原因。
+export function handCardBlock(state,p,x){
+  const c=cardById(x.cardId);
+  if(!c)return '未知的卡片';
+  if(state.status!=='playing'||current(state)!==p)return '只能在自己的回合使用';
+  if(c.use==='loss')return '抽到災難卡時才能用';
+  if(c.use==='lottery')return '路過彩券行時自動使用';
+  if(c.use==='roll'&&state.phase!=='roll')return '只能在拉霸前使用';
+  if(c.use==='turn'&&!['roll','manage'].includes(state.phase))return '只能在拉霸前或理財時使用';
+  if(c.id==='F04'){
+    if(x.leg==='return')return p.track==='abroad'?'':'回程票要在國外才能用';
+    return p.track==='abroad'?'你已經在國外了':'';
+  }
+  if(c.id==='F01'&&!state.players.some(t=>t!==p&&!t.bankrupt))return '沒有可以下手的對象';
+  if(c.id==='F08'&&p.luckBonus)return '幸運符已經啟用了';
+  if(c.id==='F10'&&!(p.fatigue>0))return '現在不累';
+  return '';
+}
+export function useHandCard(state,playerId,handId,arg={}){
+  const p=playerById(state,playerId);
+  if(!p)throw Error('找不到玩家。');
+  const k=p.hand.findIndex(x=>x.id===handId);
+  if(k<0)throw Error('手牌裡沒有這張卡。');
+  const x=p.hand[k],c=cardById(x.cardId),block=handCardBlock(state,p,x);
+  if(block)throw Error(block);
+  const done=()=>{p.hand.splice(p.hand.indexOf(x),1);countUse(p,c.id)};
+  let text='',publicText=null;
+  if(c.id==='F01'){
+    const t=playerById(state,arg.targetId);
+    if(!t||t===p||t.bankrupt)throw Error('請選擇要下手的玩家。');
+    done();
+    if(t.hand.length){
+      const j=Math.floor(nextRandom(state)*t.hand.length),[got]=t.hand.splice(j,1);
+      p.hand.push(got);
+      text=`從 ${t.name} 手上偷走一張手牌：「${cardById(got.cardId)?.name}」。`;publicText=`從 ${t.name} 手上偷走一張手牌。`;
+      say(state,`${p.name}用了「${c.name}」，從${t.name}手上偷走一張手牌。`);
+      state.lastSteal={thiefId:p.id,victimId:t.id,cardId:got.cardId};
+    } else {
+      const got=round2(Math.max(0,Math.min(c.take,t.cash)));
+      t.cash=round2(t.cash-got);p.cash=round2(p.cash+got);
+      text=`${t.name} 沒有手牌，改拿走他 ${money(got)}。`;
+      say(state,`${p.name}用了「${c.name}」：${t.name}沒有手牌，被拿走 ${money(got)}。`);
+    }
+    checkGoal(state,p);
+  } else if(c.id==='F04'){
+    if(x.leg==='return'){
+      done();p.track='main';p.position=ABROAD.airport;
+      text='用回程票直接飛回機場。';
+    } else {
+      x.leg='return';countUse(p,c.id);
+      p.track='abroad';p.position=0;p.stats.flights++;flightCuts(state,p);
+      text='用去程票直接飛到國外入境！回程票留在手牌，在國外拉霸前可以用。';
+    }
+    say(state,`${p.name}用了「${c.name}」：${text}`);
+    state.dice=null;state.reels=null;state.effReels=null;state.lastDraw=null;state.queue=[];
+    state.lastMove=null;
+    state.phase='manage';
+  } else if(c.id==='F06'){
+    const max=p.track==='abroad'?c.maxAbroad:c.maxMain,steps=Number(arg.steps);
+    if(!Number.isInteger(steps)||steps<1||steps>max)throw Error(`請指定 1–${max} 格。`);
+    done();
+    say(state,`${p.name}用了「${c.name}」，指定前進 ${steps} 格。`);
+    state.reels=null;state.effReels=null;
+    const r=moveBy(state,p,steps,{gps:true});
+    text=`GPS 導航：指定前進 ${steps} 格。`;
+    state.lastHand={playerId:p.id,cardId:c.id,text,privateText:text,seq:(state.lastHand?.seq||0)+1};
+    return {text,...r};
+  } else if(c.id==='F08'){
+    done();p.luckBonus=c.bonus;
+    text=`幸運符啟用：下一次擲骰點數 +${c.bonus}。`;
+    say(state,`${p.name}用了「${c.name}」。`);
+  } else if(c.id==='F10'){
+    done();const before=p.fatigue;addFatigue(p,c.fatigue);
+    text=`疲勞 ${before} → ${p.fatigue}。`;
+    say(state,`${p.name}用了「${c.name}」，${text}`);
+  } else throw Error('這張卡不能主動使用。');
+  state.lastHand={playerId:p.id,cardId:c.id,text:publicText??text,privateText:text,victimId:c.id==='F01'?arg.targetId:null,seq:(state.lastHand?.seq||0)+1};
+  return {text};
 }
 
 /* ---------- 經營動作 ---------- */
@@ -849,7 +1087,7 @@ function advance(state){
     if(i>=state.players.length){const r=settleRound(state);if(state.status!=='playing')return {...r,finished:true};i=-1;continue}
     if(!state.players[i].bankrupt)break;
   }
-  state.turnIndex=i;state.dice=null;state.reels=null;state.effReels=null;state.lastDraw=null;state.lastResult=null;state.lastMove=null;state.lastExam=null;state.queue=[];state.skipReason=null;state.turnCards=[];
+  state.turnIndex=i;state.dice=null;state.reels=null;state.effReels=null;state.lastDraw=null;state.lastResult=null;state.lastMove=null;state.lastExam=null;state.queue=[];state.skipReason=null;state.turnCards=[];state.lastLottery=null;state.lastHand=null;
   const p=current(state),job=jobOf(p);let sea=0;
   if(p.waitTurns>0){p.waitTurns--;state.phase='skip';state.skipReason=p.waitReason||'暫停';say(state,`${p.name}本回合無法移動（${state.skipReason}）。`);if(!p.waitTurns)p.waitReason=null}
   else if(p.training)state.phase='exam';
@@ -985,4 +1223,18 @@ function updateEconomy(state){
 export function exportGame(state){return JSON.stringify(state,null,2)}
 // 舊存檔相容：投資類機會卡原本的卡號是 I01–I08，現在是 C15–C22（含 C15-owner 這類工作 id）。
 const migrateIds=json=>json.replace(/"I0([1-8])(-[a-z]+)?"/g,(m,n,k)=>`"C${14+Number(n)}${k||''}"`);
-export function importGame(json){const s=JSON.parse(migrateIds(json));if(s.version!==4||s.game!=='life'||!VARIANTS[s.variant]||!Array.isArray(s.players)||!s.economy)throw Error('存檔格式不正確（舊版存檔請開新遊戲）。');return s}
+// 天命卡 D03 幸運星已刪除：舊存檔裡的 D03 改成沒有天命卡；沒有手牌欄位的舊存檔補上預設值。
+function migrateState(s){
+  s.lottery??={pool:LOTTERY.start,sold:0,jackpots:0};s.handSeq??=0;
+  s.destinyDeck=(s.destinyDeck??[]).filter(id=>destinyById(id));
+  for(const p of s.players){
+    if(p.destinyId&&!destinyById(p.destinyId))p.destinyId=null;
+    p.hand??=[];p.extraDestinies=(p.extraDestinies??[]).filter(id=>destinyById(id));p.luckBonus??=0;p.freeTickets??=0;
+    p.stats.lotteryBought??=0;p.stats.lotteryWon??=0;p.stats.handUsed??={};
+  }
+  // 舊的好運卡卡號（純現金）已經不存在：還在等待中的抽卡紀錄直接清掉，避免畫面查不到卡。
+  if(s.lastDraw?.type==='fortune'&&!cardById(s.lastDraw.cardId))s.lastDraw=null;
+  if(s.phase==='destiny'&&s.players.every(p=>p.destinyId||!s.destinyDeck.length)){s.phase='roll'}
+  return s;
+}
+export function importGame(json){const s=JSON.parse(migrateIds(json));if(s.version!==4||s.game!=='life'||!VARIANTS[s.variant]||!Array.isArray(s.players)||!s.economy)throw Error('存檔格式不正確（舊版存檔請開新遊戲）。');return migrateState(s)}

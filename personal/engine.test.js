@@ -187,7 +187,7 @@ test('提前還款與信用貸款額度',()=>{
 test('所有卡片都能抽出並結算，現金為負時仍能選擇不花錢的選項',()=>{
   for(const c of MARKET_EVENTS){const s=game();draw(s,'market',c.id)}
   for(const c of LOSS_CARDS){const s=game();draw(s,'loss',c.id)}
-  for(const c of FORTUNE_CARDS){const s=game();const before=s.players[0].cash;draw(s,'fortune',c.id);assert.ok(s.players[0].cash>before)}
+  for(const c of FORTUNE_CARDS){const s=game();const before=s.players[0].cash;draw(s,'fortune',c.id);resolveChoice(s,'player-1',0);assert.ok(s.players[0].cash>=before)}
   for(const c of [...CHANCE_CARDS,...JOBS]){
     const s=game();s.players[0].cash=500;s.players[0].owns.car=true;s.players[0].jobId=c.id==='J01'?'J02':'J01';
     const n=offer(s,c.id).length;for(let i=0;i<n;i++){const t=importGame(exportGame(s));resolveChoice(t,'player-1',i)}
@@ -197,7 +197,7 @@ test('所有卡片都能抽出並結算，現金為負時仍能選擇不花錢�
 test('存檔可以匯出與匯入；舊版存檔會被拒絕',()=>{
   const s=game();at(s,1);rollDice(s,[1,2]);const t=importGame(exportGame(s));
   assert.equal(t.players[0].position,4);assert.throws(()=>importGame('{"version":3,"game":"life","players":[],"economy":{}}'),/格式/);
-  assert.equal(DESTINIES.length,10);
+  assert.equal(DESTINIES.length,9);assert.ok(!DESTINIES.some(d=>d.id==='D03'),'幸運星已刪除');
 });
 test('開局先輪流抽天命卡：一人一張不重複，抽完才開始第一季',()=>{
   const s=createGame({players:[{name:'A'},{name:'B'},{name:'C'}],seed:3});
@@ -211,6 +211,7 @@ test('開局先輪流抽天命卡：一人一張不重複，抽完才開始第�
   const t=createGame({players:[{name:'A',destinyId:'D01'},{name:'B'}],seed:3});assert.equal(t.turnIndex,1);
 });
 test('本回合抽到的卡會記錄下來，換人時清空',()=>{
-  const s=game();draw(s,'fortune','F03');draw(s,'loss','L03');
-  assert.deepEqual(s.turnCards,['F03','L03']);s.phase='manage';endTurn(s);assert.deepEqual(s.turnCards,[]);
+  const s=game();draw(s,'fortune','F11');assert.deepEqual(s.turnCards,[],'好運卡蓋牌，結算前不記錄');
+  resolveChoice(s,'player-1',0);draw(s,'loss','L03');
+  assert.deepEqual(s.turnCards,['F11','L03']);s.phase='manage';endTurn(s);assert.deepEqual(s.turnCards,[]);
 });
