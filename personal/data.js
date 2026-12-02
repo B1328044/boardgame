@@ -133,10 +133,10 @@ export const FORTUNE_CARDS=[
   {id:'F11',name:'退稅入帳',icon:'🧾',weight:8,kind:'instant',cash:{low:.5,office:1.5,exec:5,free:2},desc:'今年報稅多扣了，國稅局退錢（依收入階層）。'},
   {id:'F12',name:'繼承遠房親戚遺產',icon:'📜',weight:2,kind:'instant',cash:{low:15,office:25,exec:60,free:25},desc:'從沒見過面的叔公留了一筆錢給你。金額約一季半的收入，足夠改善生活，但不會讓人一夕達標。'}
 ];
-// 彩券行（主地圖第 6 格）：路過或停下都能買，每張固定 price 萬，每次最多 max 張，只能用現金。
+// 彩券行（主地圖第 6 格）：路過或停下都能買，每張固定 price 萬，每次最多 max 張（兌換券的免費彩券另計），只能用現金。
 // 每張擲三顆骰子：三個 6 頭獎拿走累積彩金；其他三顆一樣二獎；順子（如 3-4-5）三獎；其他沒中。
 // 累積彩金從 start 萬起跳，每賣出一張 +add 萬，有人中頭獎後重設。
-export const LOTTERY={tile:6,price:2,max:5,start:50,add:1,second:10,third:2};
+export const LOTTERY={tile:6,price:2,max:1,start:50,add:1,second:10,third:2};
 export function lotteryPrize(dice){
   const d=[...dice].sort((a,b)=>a-b);
   if(d[0]===d[2])return d[0]===6?'jackpot':'second';

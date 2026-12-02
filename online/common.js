@@ -9,7 +9,17 @@ const pct=(n,d=1)=>`${Number(n).toFixed(d)}%`;
 const COLORS=['#0f9688','#5979b0','#ce9460','#aa6b91','#c55d5d','#7e9541','#348da5','#7a60ad'];
 const TYPE_LABEL={fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',start:'休息站',home:'家鄉',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',job:'工作'};
 const TYPE_ICON={fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',start:'☕',home:'⌂',airport:'✈',ramp:'⇢',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡',job:'💼'};
-const PHASE_TEXT={destiny:'抽天命卡',exam:'準備應考',roll:'準備拉霸',draw:'準備抽卡',choice:'正在考慮機會卡',respond:'等待對方回覆',manage:'理財中',skip:'暫停一回合',finished:'對局結束'};
+const PHASE_TEXT={dice:'擲骰',destiny:'抽天命卡',exam:'準備應考',roll:'準備拉霸',draw:'準備抽卡',choice:'正在考慮機會卡',respond:'等待對方回覆',manage:'理財中',skip:'暫停一回合',finished:'對局結束'};
+// 骰子：每次擲骰都由玩家自己按；剛擲出的骰子先轉 DICE_ANIM_MS 再停在結果。
+const DICE_ANIM_MS=1100,DICE_FACES='⚀⚁⚂⚃⚄⚅',diceSeenAt=new Map();
+function diceRowHtml(values,rolling){return `<div class="dice-row">${values.map(v=>`<span class="die-face ${rolling?'rolling':''}">${rolling?DICE_FACES[Math.floor(Math.random()*6)]:v?DICE_FACES[v-1]:'?'}</span>`).join('')}</div>`}
+// 這次擲骰是否還在轉：第一次看到時記下時間，轉動期間每 90ms 重畫一次。
+function diceRolling(seq,redraw){
+  if(!diceSeenAt.has(seq)){diceSeenAt.set(seq,Date.now());if(typeof Sound!=='undefined')Sound.play('spin')}
+  const on=Date.now()-diceSeenAt.get(seq)<DICE_ANIM_MS;
+  if(on)setTimeout(redraw,90);
+  return on;
+}
 const respondWait=r=>r?`等 ${r.to} ${r.type==='alliance'?'決定要不要合作':'決定要不要反制'}…`:'';
 const WIN_TEXT={goal:'達成目標',progress:'季數用完，目標進度最高',survivor:'其他玩家都破產',bankruptcy:'所有玩家都破產'};
 // 玩家所在位置的文字：主地圖第幾格、高速公路或國外。

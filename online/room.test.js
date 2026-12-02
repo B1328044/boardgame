@@ -13,6 +13,7 @@ const playUntilDone=(room,humans,limit=20000)=>{
     if(room.botStep())continue;
     const p=room.actor(),seat=humans.find(s=>s.playerId===p.id),g=room.game;
     if(g.phase==='respond'){room.act(seat.token,{type:'respond',yes:Math.random()<.5});continue}
+    if(g.phase==='dice'){room.act(seat.token,{type:'rollDice'});continue}
     if(g.phase==='destiny')room.act(seat.token,{type:'destiny'});
     else if(g.phase==='exam')room.act(seat.token,{type:'exam'});
     else if(g.phase==='roll')room.act(seat.token,{type:'roll'});
@@ -189,8 +190,12 @@ test('好運卡蓋牌：大螢幕與其他人看不到牌面，手機看得到�
 test('彩券行：手機看到購買選項與彩金，大螢幕看到開獎結果',()=>{
   const r=new Room('LOTT',{variant:'jobs'});const a=r.addHuman({name:'甲'}),b=r.addHuman({name:'乙'});r.start();drawDestinies(r);
   const g=r.game;g.players[0].cash=20;forceRoll(g,[3,3]);
-  const c=r.privateView(a.token).choice;assert.equal(c.kind,'lottery');assert.equal(c.options.length,6);assert.match(c.desc,/累積彩金/);
+  const c=r.privateView(a.token).choice;assert.equal(c.kind,'lottery');assert.equal(c.options.length,2);assert.match(c.desc,/累積彩金/);
   assert.equal(r.publicView().game.choiceKind,'lottery');
-  r.act(a.token,{type:'choose',index:2});
-  assert.equal(r.publicView().game.lottery.last.tickets.length,2);assert.equal(g.players[0].cash>=16,true);
+  r.act(a.token,{type:'choose',index:1});
+  // 彩券要自己擲：手機出現擲骰按鈕，大螢幕顯示誰在擲；別人不能代擲。
+  assert.equal(r.privateView(a.token).roll.dice,3);assert.equal(r.publicView().game.pendingRoll.name,'甲');
+  assert.throws(()=>r.act(b.token,{type:'rollDice'}),/甲 擲骰/);
+  r.act(a.token,{type:'rollDice'});
+  const pv=r.publicView().game;assert.equal(pv.lastRoll.dice.length,3);assert.equal(pv.lottery.last.tickets.length,1);assert.notEqual(pv.phase,'dice');
 });

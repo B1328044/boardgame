@@ -6,7 +6,7 @@ import {runSim} from './simulate.mjs';
 import {JOBS} from './data.js';
 
 const seq=values=>{let i=0;return ()=>values[i++%values.length]};
-const game=bots=>createGame({players:bots.map((bot,i)=>({name:`P${i+1}`,bot,destinyId:['D06','D01','D03','D04'][i]})),seed:7,dealDestinies:true});
+const game=bots=>createGame({players:bots.map((bot,i)=>({name:`P${i+1}`,bot,destinyId:['D06','D01','D05','D04'][i]})),seed:7,dealDestinies:true});
 const chance=(s,id)=>{s.queue=[{kind:'chance'}];s.phase='draw';drawEvent(s,id);return s.players[s.turnIndex]};
 
 test('建立 Bot：低難度會分配個性，中高難度沒有；存進玩家資料',()=>{

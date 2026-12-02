@@ -93,7 +93,8 @@ function scheduleBot(){
   // 等拉霸和棋子走完再讓 Bot 做下一步，畫面才跟得上。
   // 天命卡揭曉要停留 2–3 秒讓大家看清楚，Bot 才抽下一張或開始拉霸。
   const rv=pub?.game?.destinyReveal,revealLeft=rv&&destinyShownAt.has(rv.seq)?DESTINY_MS-(Date.now()-destinyShownAt.get(rv.seq))+200:0;
-  const wait=Math.max(BOT_DELAY,walkEnd()-Date.now()+500,(rollFx||0)+REEL_MS-Date.now()+300,revealLeft);
+  const lr=pub?.game?.lastRoll,diceLeft=lr&&diceSeenAt.has(lr.seq)?DICE_SHOW_MS-(Date.now()-diceSeenAt.get(lr.seq))+200:lr?DICE_SHOW_MS:0;
+  const wait=Math.max(BOT_DELAY,walkEnd()-Date.now()+500,(rollFx||0)+REEL_MS-Date.now()+300,revealLeft,diceLeft);
   botTimer=setTimeout(()=>{botTimer=null;try{if(room?.botStep())publish()}catch(e){console.error('Bot 錯誤',e)}},wait);
 }
 function closeRoom(){
@@ -262,6 +263,13 @@ function centerHtml(g,cur,rolling){
     const card=reveal&&Date.now()-destinyShownAt.get(reveal.seq)<DESTINY_MS?`<div class="card-scene ${fresh?'card-reveal':''} scope-destiny"><p class="card-hint">${h(who?.name||'')} 抽到的天命卡</p><div class="revealed-card"><span class="revealed-symbol">${reveal.icon}</span><h3>${h(reveal.name)}</h3><p class="revealed-desc">${h(reveal.desc)}</p></div></div>`:'';
     return card||`<div class="center-icon">🎴</div><h3>${h(cur?.name||'')}</h3><p>抽天命卡</p><p class="muted small">${cur?.isBot?'🤖 Bot 自動抽卡':'請在自己的手機上點「抽天命卡」'}</p>`;
   }
+  // 擲骰：剛擲出的骰子在大螢幕停留 DICE_SHOW_MS（前段是轉動動畫）；等人擲骰時顯示要擲什麼。
+  const lr=g.lastRoll;
+  if(lr&&(!diceSeenAt.has(lr.seq)||Date.now()-diceSeenAt.get(lr.seq)<DICE_SHOW_MS)){
+    const rolling=diceRolling(lr.seq,render);if(!rolling)setTimeout(render,DICE_SHOW_MS-(Date.now()-diceSeenAt.get(lr.seq))+30);
+    return `<div class="card-scene scope-dice"><p class="card-hint">🎲 ${h(lr.name)} 擲骰</p><div class="revealed-card"><h3>${h(lr.label)}</h3>${diceRowHtml(lr.dice,rolling)}${rolling?'<p class="result-line">骰子滾動中…</p>':`${lr.bonus?`<p class="revealed-desc">點數 ${lr.dice.reduce((t,x)=>t+x,0)} ＋ 加成 ${lr.bonus} ＝ ${lr.sum}</p>`:''}<p class="result-line">${h(lr.text)}</p>`}</div></div>`;
+  }
+  if(g.phase==='dice'&&g.pendingRoll){const r=g.pendingRoll,who=g.players.find(p=>p.id===r.playerId);return `<div class="card-scene scope-dice"><p class="card-hint">🎲 輪到 ${h(r.name)} 擲骰</p><div class="revealed-card"><h3>${h(r.label)}</h3>${diceRowHtml(Array(r.dice).fill(0),false)}<p class="result-line">${who?.isBot?'🤖 Bot 擲骰中…':'請在自己的手機上按「擲骰」'}</p></div></div>`}
   if(g.phase==='exam'&&cur?.training)return `<div class="center-icon">📚</div><h3>${h(cur.name)} 準備應考</h3><p>「${h(cur.training.name)}」：擲骰 ≥ ${cur.training.need} 錄取</p>`;
   if(g.phase==='skip')return `<div class="center-icon">${/出海/.test(g.skipReason)?'🚢':/受訓|準備/.test(g.skipReason)?'📚':/國外/.test(g.skipReason)?'🌍':'🩹'}</div><h3>${h(cur?.name||'')}：${h(g.skipReason||'暫停')}</h3><p>這回合無法移動，本季收支照常結算。</p>`;
   if(g.phase==='choice'&&g.choiceKind==='airport')return `<div class="center-icon">✈️</div><h3>${h(cur.name)} 到了機場</h3><p>正在考慮要不要出國…</p>`;
@@ -274,7 +282,7 @@ function centerHtml(g,cur,rolling){
   const reels=g.reels||[0,0],boosted=g.effReels&&g.reels&&g.effReels.some((v,k)=>v!==g.reels[k]);
   return `<div class="center-icon">⌁</div><h3>${h(cur?.name||'')}</h3><p>${h(PHASE_TEXT[g.phase]||'')}</p><div class="slot-machine ${rolling?'is-rolling':''}">${reels.map(v=>`<span class="slot-reel"><span class="slot-strip"><strong class="slot-cell">${rolling?'?':v}</strong></span></span>`).join('')}</div><div class="slot-total">${g.dice===null?(cur?.track==='abroad'?'國外只用第一個轉輪':cur?.car?'有車：1–3 視為 4–6':'等待拉霸'):g.dice===0?'原地停留':`前進 ${g.dice} 格${boosted&&!rolling?`（有車 ${g.effReels.join('+')}）`:''}`}</div><small>經過家鄉抽一張機會卡</small>`;
 }
-const DESTINY_MS=2600,destinyShownAt=new Map();
+const DESTINY_MS=2600,destinyShownAt=new Map(),DICE_SHOW_MS=3000;
 function gameScreen(){
   const g=pub.game,cur=g.players.find(p=>p.id===g.currentId),finished=pub.status!=='playing',roles=pub.variant==='roles';
   $('#round-number').textContent=String(g.round).padStart(2,'0');$('#round-limit').textContent=`／${g.maxRounds} 季`;

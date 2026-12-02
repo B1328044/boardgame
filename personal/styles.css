@@ -599,3 +599,11 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
 .hand-quick input{width:64px;border-radius:7px;border:1px solid #d6dfda;padding:6px;font-size:13px}
 .hand-quick .card-continue{margin:0}
 .secret-note{font-size:11px;color:#8d6a7a;margin-top:6px}
+
+/* ---------- 擲骰畫面 ---------- */
+.card-scene.scope-dice{--deck-dark:#2f5d6b;--deck-light:#4a8798;--deck-shadow:#cfe3e8;--deck-edge:#eef6f8}
+.dice-row{display:flex;gap:12px;justify-content:center;margin:14px 0 8px}
+.die-face{display:inline-grid;place-items:center;width:64px;height:64px;border-radius:14px;background:#fff;border:2px solid #d5e2e6;box-shadow:0 6px 16px #2f5d6b26;font-size:54px;line-height:1;color:#23414b}
+.die-face.rolling{animation:die-tumble .18s linear infinite}
+@keyframes die-tumble{0%{transform:rotate(0) translateY(0)}25%{transform:rotate(14deg) translateY(-6px)}50%{transform:rotate(0) translateY(0)}75%{transform:rotate(-14deg) translateY(-4px)}100%{transform:rotate(0) translateY(0)}}
+@media (prefers-reduced-motion:reduce){.die-face.rolling{animation:none}}

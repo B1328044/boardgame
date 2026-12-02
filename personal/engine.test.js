@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {BOARD,HIGHWAY,ABROAD,JOBS,DESTINIES,START,GOAL,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ASSET_CARDS} from './data.js';
 import {createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,repayDebt,borrow,buyCar,carOffer,computeQuarter,settleRound,totalDebt,netWorth,goalProgress,evaluateCentralBank,exportGame,importGame,chanceOptions,chanceDeck,cardById,movementPath,ticketPrice,jobOf} from './engine.js';
 
-const game=(n=2,extra={},destinies=[])=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:destinies[i]})),seed:42,dealDestinies:true,...extra});
+const game=(n=2,extra={},destinies=[])=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:destinies[i]})),seed:42,dealDestinies:true,autoDice:true,...extra});
 // 讓目前玩家在指定位置（預設主地圖）抽指定卡。
 const draw=(s,kind,cardId)=>{s.queue=[{kind}];s.phase='draw';return drawEvent(s,cardId)};
 const offer=(s,cardId)=>{draw(s,'chance',cardId);return chanceOptions(s,s.players[s.turnIndex],cardById(cardId))};

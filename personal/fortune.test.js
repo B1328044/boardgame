@@ -4,7 +4,7 @@ import {FORTUNE_CARDS,LOTTERY,HAND_LIMIT,lotteryPrize,DESTINIES} from './data.js
 import {createGame,rollDice,drawEvent,resolveChoice,chanceOptions,cardById,useHandCard,handCardBlock,hasDestiny,endTurn,settleRound,exportGame,importGame,takeExam,expandAsset} from './engine.js';
 import {botChoice,botRollStep,botManageStep} from './bot.js';
 
-const game=(n=2,extra={})=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:['D01','D06','D04','D10'][i]})),seed:5,...extra});
+const game=(n=2,extra={})=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:['D01','D06','D04','D10'][i]})),seed:5,autoDice:true,...extra});
 const draw=(s,kind,cardId)=>{s.turnIndex=0;s.queue=[{kind}];s.phase='draw';return drawEvent(s,cardId)};
 const give=(s,p,cardId)=>{const x={id:`h-t${p.hand.length}-${cardId}`,cardId};p.hand.push(x);return x};
 // 讓接下來的擲骰依序符合條件（每個條件是一次擲 dice 顆骰子的每一顆點數）。
@@ -26,26 +26,26 @@ test('彩券開獎：三個 6 頭獎、其他三顆一樣二獎、順子三獎�
   for(let a=1;a<=6;a++)for(let b=1;b<=6;b++)for(let c=1;c<=6;c++){const r=lotteryPrize([a,b,c]);if(r)n[r]++}
   assert.deepEqual(n,{jackpot:1,second:5,third:24});
 });
-test('路過第 6 格彩券行會先問要不要買，再處理停下來那格；每張 2 萬、最多 5 張、只能用現金',()=>{
-  const s=game(),p=s.players[0];p.cash=7;
+test('路過第 6 格彩券行會先問要不要買，再處理停下來那格；每次最多買 1 張（2 萬），只能用現金',()=>{
+  const s=game(),p=s.players[0];p.cash=3;
   rollDice(s,[3,4]);   // 0 → 7，經過第 6 格
   assert.equal(s.phase,'choice');assert.equal(s.pendingChoice.kind,'lottery');
   const opts=chanceOptions(s,p,null);
-  assert.equal(opts.length,LOTTERY.max+1);assert.equal(opts[0].label,'不買');
-  assert.deepEqual(opts.map(o=>o.affordable),[true,true,true,true,false,false]);
-  forceDice(s,[d=>!lotteryPrize(d),d=>!lotteryPrize(d)],3);
-  resolveChoice(s,p.id,2);
-  assert.equal(p.cash,3);assert.equal(s.lottery.pool,LOTTERY.start+2);assert.equal(s.lastLottery.tickets.length,2);
+  assert.deepEqual(opts.map(o=>o.label),['不買','買 1 張（2 萬）']);
+  p.cash=1;assert.equal(chanceOptions(s,p,null)[1].affordable,false);p.cash=3;
+  forceDice(s,[d=>!lotteryPrize(d)],3);
+  resolveChoice(s,p.id,1);
+  assert.equal(p.cash,1);assert.equal(s.lottery.pool,LOTTERY.start+1);assert.equal(s.lastLottery.tickets.length,1);
   assert.equal(s.phase,'draw','接著處理第 7 格的事件');
 });
-test('彩券中頭獎拿走累積彩金，彩金重設；二獎、三獎照表',()=>{
-  const s=game(),p=s.players[0];p.cash=20;s.lottery.pool=80;
+test('彩券中頭獎拿走累積彩金，彩金重設；二獎、三獎照表（兌換券的免費彩券一起開）',()=>{
+  const s=game(),p=s.players[0];p.cash=20;s.lottery.pool=80;p.freeTickets=2;
   rollDice(s,[3,3]);
   forceDice(s,[d=>d.every(x=>x===6),d=>lotteryPrize(d)==='second',d=>lotteryPrize(d)==='third'],3);
-  resolveChoice(s,p.id,3);
-  assert.equal(p.cash,20-6+83+LOTTERY.second+LOTTERY.third);
+  resolveChoice(s,p.id,1);
+  assert.equal(p.cash,20-2+81+LOTTERY.second+LOTTERY.third);
   assert.equal(s.lottery.pool,LOTTERY.start);assert.equal(s.lottery.jackpots,1);
-  assert.match(s.lastResult.text,/頭獎/);assert.equal(p.stats.lotteryBought,3);
+  assert.match(s.lastResult.text,/3 張彩券/);assert.equal(p.stats.lotteryBought,1);
 });
 test('彩券兌換券：路過彩券行時自動使用，免費多 3 張，不買也會開獎',()=>{
   const s=game(),p=s.players[0];give(s,p,'F07');

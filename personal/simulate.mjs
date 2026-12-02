@@ -58,7 +58,7 @@ export function runSim(games,size,{quiet=false,offset=0,maxRounds=24,levels=null
   for(let g=0;g<games;g++){
     const seatLevels=Array.from({length:size},()=>levels?levels[Math.floor(rand()*levels.length)]:'high');
     const players=seatLevels.map((lv,i)=>({name:`P${i+1}`,bot:makeBot(lv,rand),...(variant==='roles'?{roleId:ROLES[Math.floor(rand()*ROLES.length)].id}:{})}));
-    const s=createGame({players,seed:offset+g+1,maxRounds,dealDestinies:true,variant});
+    const s=createGame({players,seed:offset+g+1,maxRounds,dealDestinies:true,variant,autoDice:true});
     if(carPolicy==='mixed')for(const p of s.players)p.simCar=rand()<.5?'auto':'never';
     let guard=0;while(s.status==='playing'&&guard++<5000)playTurn(s,rand,{carPolicy});
     reasons[s.winReason]++;rounds+=s.round;

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {CHANCE_CARDS,diceOdds} from './data.js';
 import {createGame,drawEvent,resolveChoice,chanceOptions,cardById,endTurn,settleRound,computeQuarter,exportGame,importGame} from './engine.js';
 
-const game=()=>createGame({players:[{name:'P1'},{name:'P2'}],seed:9,dealDestinies:true});
+const game=()=>createGame({players:[{name:'P1'},{name:'P2'}],seed:9,dealDestinies:true,autoDice:true});
 // 讓接下來的擲骰依序符合條件（每個條件是一次擲 dice 顆骰子的點數和）。
 function forceDice(s,preds,dice=1){
   for(let seed=1;seed<2e6;seed++){

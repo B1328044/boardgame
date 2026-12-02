@@ -1,7 +1,7 @@
 // 連線版房間邏輯（不含網路）：座位、開局、動作驗證、Bot 自動操作，以及「每個人只看得到自己的資料」的視角過濾。
 // 伺服器是唯一執行遊戲引擎的地方；手機與大螢幕只送出動作、接收過濾後的畫面資料。
 import {ROLES,BOARD,HIGHWAY,ABROAD,ECON_TILES,FATIGUE,OVERTIME,GOAL,LOTTERY,HAND_LIMIT} from '../personal/data.js';
-import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,economyRegime,tileAt,ticketPrice,useHandCard,handCardBlock,jobConditionText,examTarget,respond,responder,respondOptions,expandAsset,sellAsset,isAssetCard,assetFactor,assetPlan,assetIncome,assetValue,expandInfo} from '../personal/engine.js';
+import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,economyRegime,tileAt,ticketPrice,useHandCard,handCardBlock,rollPending,roller,jobConditionText,examTarget,respond,responder,respondOptions,expandAsset,sellAsset,isAssetCard,assetFactor,assetPlan,assetIncome,assetValue,expandInfo} from '../personal/engine.js';
 import {makeBot,botChoice,botRespond,botManageStep,botRollStep,botLabel,BOT_LEVELS} from '../personal/bot.js';
 
 const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -73,7 +73,7 @@ export class Room{
   backToLobby(){this.game=null;this.seats.forEach(s=>{s.playerId=null})}
   currentPlayer(){return this.game?.players[this.game.turnIndex]}
   // 現在該誰動作：平常是輪到的玩家；有人被邀請合作或被搶案子時，是要回覆的那個人。
-  actor(){const g=this.game;return g?.phase==='respond'?responder(g):this.currentPlayer()}
+  actor(){const g=this.game;return g?.phase==='respond'?responder(g):g?.phase==='dice'?roller(g):this.currentPlayer()}
   seatOf(p){return this.seats.find(s=>s.playerId===p?.id)}
   // 玩家送出的動作：只有該動作的那位玩家可以操作，其餘一律拒絕。
   act(token,action){
@@ -85,8 +85,15 @@ export class Room{
       if(!r||r.id!==seat.playerId)throw Error('現在不需要你回覆。');
       return respond(g,r.id,!!action.yes);
     }
+    // 擲骰：由該擲骰的人自己按（季結算時可能不是輪到的玩家）。
+    if(action?.type==='rollDice'){
+      const r=roller(g);
+      if(!r||r.id!==seat.playerId)throw Error(r?`現在是 ${r.name} 擲骰。`:'現在不需要擲骰。');
+      return rollPending(g,r.id);
+    }
     const p=this.currentPlayer();
     if(g.phase==='respond')throw Error(`正在等 ${responder(g).name} 回覆。`);
+    if(g.phase==='dice')throw Error(`正在等 ${roller(g).name} 擲骰。`);
     if(p.id!==seat.playerId)throw Error(`還沒輪到你，現在是 ${p.name} 的回合。`);
     const n=x=>{const v=Number(x);if(!Number.isFinite(v))throw Error('請輸入數字。');return v};
     switch(action?.type){
@@ -113,13 +120,14 @@ export class Room{
     const g=this.game;if(g?.status!=='playing')return false;
     const a=this.actor();if(!a)return false;
     if(a.bot)return true;
-    return g.phase==='respond'&&this.seatOf(a)?.connected===false;
+    return ['respond','dice'].includes(g.phase)&&this.seatOf(a)?.connected===false;
   }
   // Bot 一次走一步，讓大螢幕看得到過程。回傳 false 代表現在不需要自動處理。
   botStep(rng=Math.random){
     if(!this.needsBot())return false;
     const g=this.game,q=this.currentPlayer();
     if(g.phase==='respond'){const a=this.actor();respond(g,a.id,a.bot?botRespond(g,a,rng):false);return true}
+    if(g.phase==='dice'){rollPending(g,this.actor().id);return true}
     if(g.phase==='destiny'){drawDestiny(g);return true}
     if(g.phase==='exam'){takeExam(g);return true}
     if(g.phase==='roll'){
@@ -195,6 +203,8 @@ export class Room{
         exam:g.lastExam?{name:ex.name,roll:g.lastExam.roll,bonus:g.lastExam.bonus,need:g.lastExam.need,ok:g.lastExam.ok}:null,
         result:g.lastResult?{text:g.lastResult.text,option:g.lastResult.option||''}:null,
         decision:last?{action:last.action,ruleId:last.ruleId}:null,
+        pendingRoll:g.phase==='dice'&&g.pendingRoll?{playerId:g.pendingRoll.playerId,name:roller(g).name,kind:g.pendingRoll.kind,label:g.pendingRoll.label,dice:g.pendingRoll.dice}:null,
+        lastRoll:g.lastRoll?{seq:g.lastRoll.seq,playerId:g.lastRoll.playerId,name:g.players.find(x=>x.id===g.lastRoll.playerId)?.name||'',kind:g.lastRoll.kind,label:g.lastRoll.label,dice:g.lastRoll.dice,bonus:g.lastRoll.bonus,sum:g.lastRoll.sum,text:g.lastRoll.text}:null,
         respond:g.phase==='respond'&&g.pendingResponse?{type:g.pendingResponse.type,fromId:g.pendingResponse.fromId,targetId:g.pendingResponse.targetId,to:responder(g).name}:null,
         log:publicLog.slice(0,LOG_KEEP),logCount:publicLog.length}};
   }
@@ -207,7 +217,7 @@ export class Room{
     const isMyTurn=g.status==='playing'&&this.currentPlayer()?.id===p.id,q=computeQuarter(g,p),job=jobOf(p),idn=this.identity(p);
     const pc=g.pendingChoice,choosing=g.phase==='choice'&&isMyTurn&&pc;
     const card=choosing&&pc.cardId?cardById(pc.cardId):null;
-    const mustRespond=g.status==='playing'&&responder(g)?.id===p.id;
+    const mustRespond=g.status==='playing'&&responder(g)?.id===p.id,mustRoll=g.status==='playing'&&roller(g)?.id===p.id;
     const car=carOffer(g,p),house=canBuyHouse(g,p),isRoles=p.variant==='roles',r=isRoles?roleById(p.roleId):null;
     const now=g.round,ally=p.effects.find(x=>x.source==='C13'&&x.until>=now),d=p.destinyId?destinyById(p.destinyId):null;
     let choice=null;
@@ -252,7 +262,7 @@ export class Room{
         house:isRoles&&r.goal.type==='house'?{owned:!!p.owns.house,ok:!!house.ok,price:house.price,down:house.down,dsr:house.dsr,dsrLimit:r.goal.dsr}:null,
         overtimeLevels:Object.entries(OVERTIME).map(([lv,o])=>({level:Number(lv),label:o.label,income:o.income,fatigue:FATIGUE[`overtime${lv}`]})),
         fatigueRules:{normal:FATIGUE.none,rest:FATIGUE.restStop,burnout:FATIGUE.burnout,penalty:FATIGUE.burnoutIncome}},
-      choice,exam,
+      choice,exam,roll:mustRoll?{kind:g.pendingRoll.kind,label:g.pendingRoll.label,dice:g.pendingRoll.dice}:null,
       respond:mustRespond?respondOptions(g):null};
   }
 }

@@ -150,10 +150,15 @@ function tileTypeOf(g,p){return p.track==='highway'?g.highway.tiles[p.position]:
 function turnCard(g){
   const cur=g.players.find(p=>p.id===g.currentId);
   if(priv.respond)return respondCard(priv.respond);
+  // 擲骰：輪到自己擲（包含季結算時）就出現擲骰按鈕；剛擲完先看骰子轉動與結果。
+  const lr=g.lastRoll&&g.lastRoll.playerId===priv.playerId?g.lastRoll:null;
+  const rolled=lr&&(!diceSeenAt.has(lr.seq)||Date.now()-diceSeenAt.get(lr.seq)<2600)?(()=>{const rolling=diceRolling(lr.seq,render);if(!rolling)setTimeout(render,2650-(Date.now()-diceSeenAt.get(lr.seq)));return `<section class="phone-card turn"><p class="eyebrow">🎲 你擲的骰子</p><h2>${h(lr.label)}</h2>${diceRowHtml(lr.dice,rolling)}${rolling?'<p class="muted">骰子滾動中…</p>':`<p class="result-line">${h(lr.text)}</p>`}</section>`})():'';
+  if(priv.roll)return rolled+`<section class="phone-card turn"><p class="eyebrow">🎲 輪到你擲骰</p><h2>${h(priv.roll.label)}</h2>${diceRowHtml(Array(priv.roll.dice).fill(0),false)}<button class="primary big" data-a="rollDice" ${busy?'disabled':''}>🎲 擲骰</button></section>`;
+  if(rolled)return rolled;
   if(!priv.isMyTurn){
     const card=g.card&&['choice','manage','respond'].includes(g.phase)?`<p class="muted">${g.card.isJob?'工作卡':h(TYPE_LABEL[g.card.type])+'卡'}：${h(g.card.name)}${g.result?.text&&g.phase==='manage'?` → ${h(g.result.text)}`:''}</p>`:'';
     const rv=g.destinyReveal&&g.phase==='destiny'?g.players.find(p=>p.id===g.destinyReveal.playerId):null;
-    return `<section class="phone-card waiting"><p class="eyebrow">等待中</p><h2>輪到 ${h(cur.name)}</h2><p>${g.respond?h(respondWait(g.respond)):g.phase==='choice'&&g.choiceKind==='airport'?'在機場考慮要不要出國':g.phase==='choice'&&g.choiceKind==='lottery'?'在彩券行考慮要不要買彩券':g.phase==='choice'&&g.choiceKind==='fortune'?'抽到一張好運卡（蓋牌），正在考慮':h(PHASE_TEXT[g.phase]||'')}${cur.isBot?'（Bot）':''}</p>${card}${rv?`<p class="muted">${h(rv.name)} 抽到天命卡「${h(g.destinyReveal.name)}」</p>`:''}</section>`;
+    return `<section class="phone-card waiting"><p class="eyebrow">等待中</p><h2>輪到 ${h(cur.name)}</h2><p>${g.pendingRoll?`${h(g.pendingRoll.name)} 擲骰：${h(g.pendingRoll.label)}`:g.respond?h(respondWait(g.respond)):g.phase==='choice'&&g.choiceKind==='airport'?'在機場考慮要不要出國':g.phase==='choice'&&g.choiceKind==='lottery'?'在彩券行考慮要不要買彩券':g.phase==='choice'&&g.choiceKind==='fortune'?'抽到一張好運卡（蓋牌），正在考慮':h(PHASE_TEXT[g.phase]||'')}${cur.isBot?'（Bot）':''}</p>${card}${rv?`<p class="muted">${h(rv.name)} 抽到天命卡「${h(g.destinyReveal.name)}」</p>`:''}</section>`;
   }
   const dis=busy?'disabled':'';
   const ph=priv.phase,me=priv.me;
@@ -272,6 +277,7 @@ document.addEventListener('click',async e=>{
   }
   if(a==='rejoin'){kicked='';joined=false;render();connect();return}
   if(a==='roll')return act({type:'roll'});
+  if(a==='rollDice')return act({type:'rollDice'});
   if(a==='draw')return act({type:'draw'});
   if(a==='end')return act({type:'end'});
   if(a==='destiny')return act({type:'destiny'});

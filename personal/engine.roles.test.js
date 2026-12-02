@@ -5,7 +5,7 @@ import {createGame,rollDice,drawEvent,resolveChoice,endTurn,setOvertime,repayDeb
 
 // 角色版（B）：天命卡固定發效果最中性的幾張，避免干擾數值。
 const NEUTRAL=['D07','D10','D02','D04','D03','D06','D09','D01'];
-const game=(roles=['low','office'],extra={})=>createGame({players:roles.map((roleId,i)=>({name:`P${i+1}`,roleId,destinyId:NEUTRAL[i]})),seed:42,variant:'roles',...extra});
+const game=(roles=['low','office'],extra={})=>createGame({players:roles.map((roleId,i)=>({name:`P${i+1}`,roleId,destinyId:NEUTRAL[i]})),seed:42,variant:'roles',autoDice:true,...extra});
 // 把目前玩家放到指定類型的格子並抽指定卡。
 const land=(s,type,cardId)=>{s.queue=[{kind:type}];s.dice=1;s.phase='draw';return drawEvent(s,cardId)};
 

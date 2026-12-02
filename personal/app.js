@@ -1,5 +1,5 @@
 import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,CENTRAL_BANK_RULES,INSURANCE,FATIGUE,OVERTIME,ECON_TILES,ASSET_CARDS,LOTTERY,HAND_LIMIT} from './data.js';
-import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,housePlan,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,tierById,tileAt,nodeKey,tileLabel,ticketPrice,jobConditionText,examTarget,val,exportGame,importGame,economyRegime,respond,responder,respondOptions,quarterlyPayments,isAssetCard,assetFactor,assetPlan,assetPlanText,assetIncome,assetValue,expandInfo,expandAsset,sellAsset,planAvailable,useHandCard,handCardBlock,destinyIds} from './engine.js';
+import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,housePlan,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,tierById,tileAt,nodeKey,tileLabel,ticketPrice,jobConditionText,examTarget,val,exportGame,importGame,economyRegime,respond,responder,respondOptions,quarterlyPayments,isAssetCard,assetFactor,assetPlan,assetPlanText,assetIncome,assetValue,expandInfo,expandAsset,sellAsset,planAvailable,useHandCard,handCardBlock,destinyIds,rollPending,roller} from './engine.js';
 import {syncInfo,isNewerGame} from './sync.js';
 import {BOT_LEVELS,LOW_STYLES,makeBot,botLabel,botChoice,botRespond,botManageStep,botRollStep} from './bot.js';
 import {createIsoBoard,TABLE_SLOTS} from './iso.js';
@@ -93,7 +93,7 @@ function renderSetup(){
 /* ---------- 棋盤 ---------- */
 const currentPlayer=()=>state?.players[state.turnIndex];
 // 現在該誰動作：平常是輪到的玩家；被邀請合作或被搶案子時是要回覆的人。
-const actorPlayer=()=>state?.phase==='respond'?responder(state):currentPlayer();
+const actorPlayer=()=>state?.phase==='respond'?responder(state):state?.phase==='dice'?roller(state):currentPlayer();
 const playerKey=p=>nodeKey({t:p.track,i:p.position});
 // 剛翻開、還沒按「繼續」的卡（抽卡階段也會先顯示上一張的結果）。
 function drawnCard(){
@@ -107,6 +107,30 @@ function lotteryShown(){
   const l=state.lastLottery;if(!l||!['manage','draw'].includes(state.phase)||l.playerId!==currentPlayer()?.id)return null;
   const key=`${state.sync?.gameId||'local'}:${state.round}:${state.turnIndex}:L${l.seq}`;
   return key===dismissedLotteryKey?null:{key,l};
+}
+// 擲骰：每次擲骰都由玩家自己按「擲骰」，骰子先轉一下（ROLL_ANIM_MS）再停在結果上。
+const ROLL_ANIM_MS=1100,FACES='⚀⚁⚂⚃⚄⚅';
+let dismissedRollKey=null;const rollStartedAt=new Map();
+const rollKey=r=>`${state.sync?.gameId||'local'}:roll:${r.seq}`;
+function rollShown(){
+  const r=state?.lastRoll;if(!r||state.status!=='playing')return null;
+  const key=rollKey(r);return key===dismissedRollKey?null:{key,r};
+}
+const diceFaces=(values,rolling)=>`<div class="dice-row">${values.map(v=>`<span class="die-face ${rolling?'rolling':''}">${rolling?FACES[Math.floor(Math.random()*6)]:v?FACES[v-1]:'?'}</span>`).join('')}</div>`;
+// 骰子轉動：只換骰面，不整個重畫（避免翻牌動畫一直重播）；轉完再重畫一次顯示結果。
+function tumble(key){
+  const t0=Date.now(),tick=()=>{
+    if(rollShown()?.key!==key)return;
+    if(Date.now()-t0>=ROLL_ANIM_MS){sfx('reelStop',0);renderBoard();renderTurn();renderDock();scheduleBot();return}
+    document.querySelectorAll('#board .board-center .die-face.rolling').forEach(el=>{el.textContent=FACES[Math.floor(Math.random()*6)]});
+    setTimeout(tick,90);
+  };
+  setTimeout(tick,90);
+}
+function dismissRoll(){
+  const s=rollShown();if(!s)return;dismissedRollKey=s.key;
+  // 機會卡、應徵的結果已經寫在骰子畫面上，不用再看一次同樣的結果卡。
+  if(['chance','job','alliance','lawsuit','steal'].includes(s.r.kind)){const c=drawnCard();if(c)dismissedCardKey=c.key}
 }
 // 輪到本人（真人）時，自己的蓋牌才翻開；Bot 與其他人看不到。
 const ownView=p=>!!p&&!p.bot&&p.id===actorPlayer()?.id;
@@ -131,7 +155,7 @@ function marketEffectText(e){
   for(const r of groups){const x=e.roles?.[r.id],perm=e.permanent?.[r.id];const bits=[];if(x?.income)bits.push(`收入 ${x.income>0?'+':''}${x.income}%`);if(x?.living)bits.push(`生活費 +${x.living}%`);if(perm?.salary)bits.push(`薪資永久 +${perm.salary}%`);if(val(e.cash,r.id))bits.push(`現金 +${m(val(e.cash,r.id))}`);if(bits.length)parts.push(`${r.name}：${bits.join('、')}`)}
   return parts;
 }
-function cardScene(type,inner,extra=''){return `<div class="card-scene card-reveal scope-${type}" role="status">${inner}${extra}</div>`}
+function cardScene(type,inner,extra='',reveal=true){return `<div class="card-scene ${reveal?'card-reveal ':''}scope-${type}" role="status">${inner}${extra}</div>`}
 // 結果的機率說明：用骰子決定的顯示點數範圍與換算的機率。
 const oddsText=x=>x.rollText?`${x.rollText}（${Math.round(x.p*100)}%）`:`${Math.round(x.p*100)}%`;
 function choiceButtons(p,opts){return `<div class="choice-row">${opts.map(o=>`<button class="card-continue ${o.stake||o.key==='take'||o.key==='fly'||o.kind?'':'ghost'}" type="button" data-action="choose" data-value="${o.index}" ${o.affordable&&!p.bot?'':'disabled'} title="${h(o.outcomes.map(x=>`${oddsText(x)}：${x.text}`).join('\n'))}">${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</button>`).join('')}</div>`}
@@ -152,6 +176,20 @@ function centerContent(){
     const r=respondOptions(state),t=responder(state),card=cardById(state.pendingResponse.cardId);
     const btn=(yes,o)=>`<button class="card-continue ${yes?'':'ghost'}" type="button" data-action="respond" data-value="${yes?1:0}" ${t.bot||o.affordable===false?'disabled':''} title="${h(o.detail)}">${h(o.label)}${o.affordable===false?'（現金不足）':''}</button>`;
     return cardScene('chance',`<p class="card-hint">機會 · ${card.id} · 請 ${h(t.name)} 回覆</p><div class="revealed-card"><span class="revealed-symbol">${r.type==='alliance'?'🤝':'💼'}</span><h3>${h(t.name)}，${h(r.question)}</h3><p class="revealed-desc"><b>${h(r.yes.label)}：</b>${h(r.yes.detail)}</p><p class="revealed-desc"><b>${h(r.no.label)}：</b>${h(r.no.detail)}</p></div>`,t.bot?`<p class="card-instruction">🤖 ${h(t.name)} 正在考慮…</p>`:`<div class="choice-row">${btn(true,r.yes)}${btn(false,r.no)}</div>`);
+  }
+  const rs=rollShown();
+  if(rs){
+    const {r,key}=rs,who=state.players.find(x=>x.id===r.playerId);
+    const first=!rollStartedAt.has(key);
+    if(first){rollStartedAt.set(key,Date.now());sfx('spin');tumble(key)}
+    const rolling=Date.now()-rollStartedAt.get(key)<ROLL_ANIM_MS;
+    const bonus=r.bonus?`<p class="revealed-desc">點數 ${r.dice.reduce((t,x)=>t+x,0)} ＋ 加成 ${r.bonus} ＝ ${r.sum}</p>`:'';
+    const actor=actorPlayer(),btn=actor&&!actor.bot?`<button class="card-continue" type="button" data-action="dismiss-roll">繼續 →</button>`:'<p class="card-instruction">🤖 Bot 正在看結果…</p>';
+    return cardScene('dice',`<p class="card-hint">🎲 ${h(who?.name||'')} 擲骰</p><div class="revealed-card"><h3>${h(r.label)}</h3>${diceFaces(r.dice,rolling)}${rolling?'<p class="result-line">骰子滾動中…</p>':`${bonus}<p class="result-line">${h(r.text)}</p>`}</div>`,rolling?'':btn,first);
+  }
+  if(state.phase==='dice'){
+    const r=state.pendingRoll,who=roller(state);
+    return cardScene('dice',`<p class="card-hint">🎲 輪到 ${h(who.name)} 擲骰</p><div class="revealed-card"><h3>${h(r.label)}</h3>${diceFaces(Array(r.dice).fill(0),false)}<p class="revealed-desc">擲 ${r.dice} 顆骰子</p></div>`,who.bot?'<p class="card-instruction">🤖 Bot 擲骰中…</p>':`<button class="card-continue" type="button" data-action="roll-dice">🎲 擲骰</button>`);
   }
   const lot=lotteryShown();
   if(lot){
@@ -204,7 +242,7 @@ function centerContent(){
   }
   if(state.phase==='exam'){
     const job=jobById(p.training.jobId),{need,bonus}=examTarget(p,job);
-    return cardScene('job',`<p class="card-hint">受訓結束 · 應考</p><div class="revealed-card"><span class="revealed-symbol">${job.icon}</span><h3>${h(job.name)}</h3><p class="revealed-desc">擲一顆骰子，${bonus?`加上人脈王 +${bonus} 後`:''}≥ ${need} 就錄取。沒通過的話工作卡洗回牌堆。</p></div>`,p.bot?'<p class="card-instruction">🤖 Bot 應考中…</p>':`<button class="card-continue" type="button" data-action="exam">🎲 擲骰應考</button>`);
+    return cardScene('job',`<p class="card-hint">受訓結束 · 應考</p><div class="revealed-card"><span class="revealed-symbol">${job.icon}</span><h3>${h(job.name)}</h3><p class="revealed-desc">擲一顆骰子，${bonus?`加上人脈王 +${bonus} 後`:''}≥ ${need} 就錄取。沒通過的話工作卡洗回牌堆。</p>${diceFaces([0],false)}</div>`,p.bot?'<p class="card-instruction">🤖 Bot 應考中…</p>':`<button class="card-continue" type="button" data-action="exam">🎲 擲骰應考</button>`);
   }
   if(state.phase==='manage'){
     const job=jobOf(p),q=computeQuarter(state,p),prog=goalProgress(state,p);
@@ -340,6 +378,7 @@ function renderTurn(){
     el.innerHTML=`<h2 class="turn-name">對局結束</h2><p class="turn-role">${h(why)}</p><p class="turn-meta">勝出：<strong>${h(winners.map(w=>`${w.name}（${IS_ROLES?roleById(w.roleId).name:`${jobOf(w).name}，淨資產 ${m(netWorth(w))}`}）`).join('、')||'無')}</strong></p><button class="secondary" data-action="new-game">再玩一局</button>`;return;
   }
   if(state.phase==='destiny'&&!p.bot&&!animation){const dz=destinyReveal();el.innerHTML=`${head}<p class="turn-meta">開局：每個人輪流從天命牌堆抽一張卡，抽到的效果整局有效，而且是明牌。${dz?'':'點棋盤中央的牌堆抽卡。'}</p>`;return}
+  if(state.phase==='dice'||rollShown()){const r=roller(state);el.innerHTML=`${head}${steps(2)}<p class="turn-meta">${r?`等 ${h(r.name)} 擲骰：${h(state.pendingRoll.label)}。${r.bot?'（Bot 自動擲骰）':'請按棋盤中央的「擲骰」。'}`:'看完骰子結果後按「繼續」。'}</p>`;return}
   if(state.phase==='respond'){const t=responder(state);el.innerHTML=`${head}${steps(2)}<p class="turn-meta">等 ${h(t.name)} ${state.pendingResponse.type==='alliance'?'決定要不要合作':'決定要不要反制'}。${t.bot?'（Bot 自動回覆）':`請 ${h(t.name)} 在棋盤中央回覆。`}</p>`;return}
   if(p.bot){el.innerHTML=`${head}<div class="bot-status"><span class="bot-dot"></span>🤖 ${h(botLabel(p.bot))}${botPaused?' · 已暫停':` · ${botPhaseText()}`}</div><p class="turn-meta">${h(p.bot.style?LOW_STYLES[p.bot.style].desc:BOT_LEVELS[p.bot.level].desc)}。</p><p class="turn-meta bot-last">${h(state.log[0]||'')}</p>${botControls()}`;return}
   if(animation){el.innerHTML=`${head}${steps(2)}<p class="turn-meta">${animation.stage==='rolling'?'兩個數字正在跳動…':animation.stage==='result'?'結果已停定，稍後開始移動。':`前進 ${animation.dice} 格。`}</p><button class="primary" disabled>請稍候…</button>`;return}
@@ -363,7 +402,7 @@ function renderTurn(){
   <div class="action-block"><h4>信用貸款 · 年息 ${(state.economy.rate+8).toFixed(2)}%</h4><p>剩餘額度 ${m(room)}。現金不足時季結算會自動動用；額度用完就破產。</p><div class="action-row"><input id="borrow-amount" type="number" min="0.1" step="0.1" value="5" aria-label="借款金額（萬）"><button type="button" data-action="borrow" ${room>0?'':'disabled'}>借款</button></div></div>
   <button class="secondary" style="margin-top:18px" data-action="end-turn">${lastTurn()?'結算本季 →':'交給下一位 →'}</button>`;
 }
-function botPhaseText(){if(animation)return '移動中';return {destiny:'抽天命卡',roll:'準備拉霸',draw:'準備抽卡',choice:'考慮中',respond:'等待回覆',manage:'理財中',skip:'暫停一回合',exam:'應考中'}[state.phase]||'思考中'}
+function botPhaseText(){if(animation)return '移動中';return {dice:'擲骰',destiny:'抽天命卡',roll:'準備拉霸',draw:'準備抽卡',choice:'考慮中',respond:'等待回覆',manage:'理財中',skip:'暫停一回合',exam:'應考中'}[state.phase]||'思考中'}
 function botControls(){return `<div class="bot-controls"><button type="button" data-action="bot-pause" class="${botPaused?'on':''}">${botPaused?'▶ 繼續':'⏸ 暫停'} Bot</button><div class="bot-speed" role="group" aria-label="Bot 速度">${Object.entries(BOT_SPEEDS).map(([k,v])=>`<button type="button" data-action="bot-speed" data-value="${k}" class="${botSpeed===k?'on':''}">${v.label}</button>`).join('')}</div></div>`}
 function lastTurn(){for(let i=state.turnIndex+1;i<state.players.length;i++)if(!state.players[i].bankrupt)return false;return true}
 
@@ -445,7 +484,7 @@ function drawerAuto(){
   if(key===drawerKey)return;
   drawerKey=key;drawerOpen=state.status!=='playing'||key.endsWith(':manage');
 }
-const PHASE_LABEL={destiny:'抽天命卡',roll:'啟動拉霸',draw:'抽卡',choice:'做出選擇',respond:'等待回覆',manage:'理財時間',skip:'暫停一回合',exam:'受訓應考'};
+const PHASE_LABEL={dice:'擲骰',destiny:'抽天命卡',roll:'啟動拉霸',draw:'抽卡',choice:'做出選擇',respond:'等待回覆',manage:'理財時間',skip:'暫停一回合',exam:'受訓應考'};
 function renderDock(){
   drawerAuto();
   const dock=$('#dock'),p=currentPlayer();
@@ -455,10 +494,15 @@ function renderDock(){
     const winners=state.players.filter(x=>state.winnerIds.includes(x.id)).map(x=>x.name).join('、')||'無';
     dock.innerHTML=`<span class="tg-dock-who"><b>🏁 對局結束</b><small>勝出：${h(winners)}</small></span>${toggle}<button type="button" class="tg-btn primary" data-action="new-game">再玩一局</button>`;return;
   }
-  const actor=actorPlayer(),last=state.log[0]||'';
-  const phase=animation?(animation.stage==='rolling'?'拉霸轉動中':'前進中'):state.phase==='respond'?`等 ${actor.name} 回覆`:PHASE_LABEL[state.phase]||'';
+  // 骰子還在轉的時候不要先把結果寫出來。
+  const rs=rollShown(),spinning=rs&&Date.now()-(rollStartedAt.get(rs.key)||0)<ROLL_ANIM_MS;
+  const actor=actorPlayer(),last=spinning?'🎲 骰子滾動中…':state.log[0]||'';
+  const phase=animation?(animation.stage==='rolling'?'拉霸轉動中':'前進中'):state.phase==='respond'?`等 ${actor.name} 回覆`:state.phase==='dice'?`${actor.name} 擲骰`:PHASE_LABEL[state.phase]||'';
   let main='';
   if(actor?.bot)main=botControls();
+  else if(spinning)main='';
+  else if(!animation&&rollShown())main=`<button type="button" class="tg-btn primary" data-action="dismiss-roll">繼續 →</button>`;
+  else if(!animation&&state.phase==='dice')main=`<button type="button" class="tg-btn primary" data-action="roll-dice">🎲 擲骰</button>`;
   else if(!animation&&state.phase==='roll')main=`<button type="button" class="tg-btn primary" data-action="roll">啟動拉霸 ▦</button>`;
   else if(!animation&&!drawnCard()&&(state.phase==='manage'||state.phase==='skip'))main=`<button type="button" class="tg-btn primary" data-action="end-turn">${lastTurn()?'結算本季 →':'交給下一位 →'}</button>`;
   dock.innerHTML=`<span class="tg-dot" style="background:${colors[p.color]}"></span><span class="tg-dock-who"><b>${h(p.name)} · ${h(phase)}${actor?.bot?' 🤖':''}</b><small title="${h(last)}">${h(last)}</small></span>${toggle}${main}`;
@@ -589,7 +633,7 @@ function scheduleBot(){
   clearTimeout(botTimer);botTimer=null;
   if(!state||state.status!=='playing'||page!=='game'||botPaused||animation||document.hidden)return;
   const p=actorPlayer();if(!p?.bot)return;
-  const reading=drawnCard()||state.phase==='choice'||state.phase==='respond';
+  const reading=drawnCard()||rollShown()||state.phase==='choice'||state.phase==='respond';
   botTimer=setTimeout(botTick,reading?Math.max(READ_MS,BOT_SPEEDS[botSpeed].ms*1.8):BOT_SPEEDS[botSpeed].ms);
 }
 async function botTick(){
@@ -598,6 +642,9 @@ async function botTick(){
   const p=actorPlayer();if(!p?.bot)return;
   if(destinyReveal())return;
   if(state.phase==='destiny'){await run(()=>{if(currentPlayer()?.bot&&state.phase==='destiny')drawDestiny(state)});return}
+  const rs=rollShown();
+  if(rs){if(Date.now()-(rollStartedAt.get(rs.key)||0)>=ROLL_ANIM_MS){dismissRoll();render()}else scheduleBot();return}
+  if(state.phase==='dice'){await run(()=>{const r=roller(state);if(r?.bot)rollPending(state,r.id)});return}
   if(state.phase==='respond'){await run(()=>{const t=responder(state);if(t?.bot)respond(state,t.id,botRespond(state,t,Math.random))});return}
   if(state.phase==='roll'){
     const key=`${state.sync?.gameId}:r${state.round}:${state.turnIndex}`;
@@ -625,7 +672,7 @@ async function botTick(){
       else if(step.type==='repay')repayDebt(state,q.id,step.debtId,step.amount);
       else if(step.type==='car')buyCar(state,q.id,step.mode);
       else if(step.type==='house')buyHouse(state,q.id);
-      else if(step.type==='expand'){const r=expandAsset(state,q.id,step.assetId);notify(`${q.name}${r.label}擲出 ${r.roll}：${r.ok?'成功！':'沒成功。'}`)}
+      else if(step.type==='expand')expandAsset(state,q.id,step.assetId);
       else if(step.type==='sell')sellAsset(state,q.id,step.assetId);
       else if(step.type==='hand'){const c=cardById(q.hand.find(x=>x.id===step.handId)?.cardId);useHandCard(state,q.id,step.handId,step.arg);notify(`${q.name}用了「${c?.name}」：${state.lastHand?.text||''}`)}
     }
@@ -696,13 +743,15 @@ $('#game').addEventListener('click',e=>{
   if(action==='bot-pause'){botPaused=!botPaused;render();return}
   if(action==='bot-speed'){botSpeed=a.dataset.value;try{localStorage.setItem('life-board-bot',JSON.stringify({speed:botSpeed}))}catch{}render();return}
   if(action==='respond'){const t=responder(state);if(t&&!t.bot)void run(()=>respond(state,t.id,a.dataset.value==='1'));return}
+  if(action==='roll-dice'){const r=roller(state);if(r&&!r.bot)void run(()=>rollPending(state,r.id));return}
+  if(action==='dismiss-roll'){if(actorPlayer()?.bot)return;dismissRoll();render();return}
   if(p?.bot)return;
   if(action==='roll'){void rollWithAnimation();return}
   if(animation)return;
   if(action==='draw-destiny'){void run(()=>drawDestiny(state));return}
   if(action==='draw-card'){void run(()=>drawEvent(state));return}
   if(action==='choose'){void run(()=>resolveChoice(state,p.id,Number(a.dataset.value)));return}
-  if(action==='exam'){void run(()=>{const r=takeExam(state);notify(r.ok?`擲出 ${r.roll}${r.bonus?`＋${r.bonus}`:''}，錄取！`:`擲出 ${r.roll}${r.bonus?`＋${r.bonus}`:''}，沒通過。`)});return}
+  if(action==='exam'){void run(()=>takeExam(state));return}
   if(action==='dismiss-card'){dismissedCardKey=drawnCard()?.key||null;renderBoard();renderTurn();renderDock();return}
   if(action==='dismiss-lottery'){dismissedLotteryKey=lotteryShown()?.key||null;renderBoard();renderTurn();renderDock();return}
   if(action==='use-card'){const id=a.dataset.id,t=$(`#hand-target-${id}`)?.value,st=$(`#hand-steps-${id}`)?.value;void useCardWithAnimation(p,id,{targetId:t,steps:st===undefined?undefined:Number(st)});return}
@@ -713,7 +762,7 @@ $('#game').addEventListener('click',e=>{
   if(action==='buy-car'){void run(()=>buyCar(state,p.id,a.dataset.value));return}
   if(action==='buy-house'){void run(()=>buyHouse(state,p.id));return}
   if(action==='highway'){void run(()=>setHighway(state,p.id,!p.useHighway));return}
-  if(action==='expand-asset'){void run(()=>{const r=expandAsset(state,p.id,a.dataset.id);notify(`${r.label}擲出 ${r.roll}（需 ≥ ${r.need}）：${r.ok?'成功！':'沒成功，下一季再試。'}`)});return}
+  if(action==='expand-asset'){void run(()=>expandAsset(state,p.id,a.dataset.id));return}
   if(action==='sell-asset'){void run(()=>sellAsset(state,p.id,a.dataset.id));return}
 });
 async function resetGame(){
@@ -733,5 +782,5 @@ $('#import-file').addEventListener('change',async e=>{const f=e.target.files?.[0
 window.addEventListener('storage',e=>{if(e.key!==storageKey)return;if(e.newValue){try{adoptShared(importGame(e.newValue))}catch{}}else{cancelAnimation();state=null;render()}});
 if(channel)channel.onmessage=e=>{const msg=e.data;if(!msg||msg.writerId===tabId)return;if(msg.type==='state'){try{adoptShared(importGame(JSON.stringify(msg.game)))}catch{}}if(msg.type==='reset'&&(!state||msg.updatedAt>=syncInfo(state).updatedAt)){resetAt=Math.max(resetAt,msg.updatedAt);cancelAnimation();state=null;render()}};
 window.addEventListener('focus',()=>{const s=readStored();if(s)adoptShared(s)});
-const saved=readStored();if(saved)state=saved;
+const saved=readStored();if(saved){state=saved;if(state.lastRoll)dismissedRollKey=rollKey(state.lastRoll)}
 renderStaticCopy();renderHomeRoles();render();
