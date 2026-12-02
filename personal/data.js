@@ -49,8 +49,8 @@ export const GOAL={netWorth:300,text:'淨資產達到 300 萬'};
 /* ---------- 工作卡（混在機會卡牌堆中） ---------- */
 // salary／living：每季收入與生活費；tier：收入階層；cond：取得條件
 //   wait：先停留 N 回合受訓，之後擲一顆骰子 ≥ dice 才錄取；dice：當場擲骰；cost：先付學費；car：需要有車
-// perk：flyFree 搭機免費、flyHalf 機票半價；fatigue：每季額外疲勞；skipChance：每回合無法移動的機率
-// vol：自由業收入浮動範圍 [最低倍數, 幅度]
+// perk：flyFree 搭機免費、flyHalf 機票半價；fatigue：每季額外疲勞；skipRoll：每回合擲一顆骰子，≤ 這個點數就無法移動
+// vol：自由業收入浮動範圍 [最低倍數, 幅度]；每季擲一顆骰子，倍數＝最低 + 幅度 ×（點數 − 1）÷ 5
 export const BASE_JOB={id:'J00',name:'基本工作',icon:'🧾',tier:'low',salary:9,living:4.4,desc:'沒有工作卡時的工作：時薪打工、門市、臨時工。'};
 export const JOBS=[
   {id:'J01',name:'基本文書處理人員',icon:'🗂️',tier:'low',salary:11,living:4.4,cond:{},desc:'無條件錄取，薪水比基本工作高一點。'},
@@ -64,8 +64,8 @@ export const JOBS=[
   {id:'J09',name:'醫生',icon:'🩺',tier:'exec',salary:40,living:15,cond:{wait:2,dice:3},desc:'停留 2 回合實習，之後擲骰 ≥ 3 取得執照。收入很高。'},
   {id:'J10',name:'機師',icon:'👨‍✈️',tier:'exec',salary:38,living:14,cond:{wait:2,dice:4},perk:'flyFree',desc:'停留 2 回合受訓，之後擲骰 ≥ 4 通過考核。搭飛機出國免費。'},
   {id:'J11',name:'新創公司技術長',icon:'🚀',tier:'exec',salary:36,living:12,cond:{},fatigue:30,desc:'無條件，高薪但爆肝：每季疲勞額外 +30，很快就會過勞。'},
-  {id:'J12',name:'遠洋漁船船員',icon:'🚢',tier:'office',salary:22,living:6,cond:{},skipChance:.35,desc:'無條件，薪水高、花費少，但每回合有 35% 機率出海無法移動。'},
-  {id:'J13',name:'直播網紅',icon:'📱',tier:'free',salary:20,living:8,cond:{},vol:[0,2],desc:'無條件。平均收入不錯，但每季收入在 0 到 2 倍之間大起大落。'}
+  {id:'J12',name:'遠洋漁船船員',icon:'🚢',tier:'office',salary:22,living:6,cond:{},skipRoll:2,desc:'無條件，薪水高、花費少，但每回合擲一顆骰子，擲到 1–2 就出海無法移動。'},
+  {id:'J13',name:'直播網紅',icon:'📱',tier:'free',salary:20,living:8,cond:{},vol:[0,2],desc:'無條件。平均收入不錯，但每季擲骰決定收入：1 點 0 倍、每多 1 點 +0.4 倍、6 點 2 倍。'}
 ];
 
 /* ---------- 天命卡（開局每人抽一張，明牌） ---------- */
@@ -161,30 +161,30 @@ export const MARKET_EVENTS=[
 // flatIncome（每季固定額外收入）、fatigue（疲勞）、unemployed（失業季數）、investment、insurance、skip、delayedCash。
 export const CHANCE_CARDS=[
   {id:'C01',name:'朋友報明牌',desc:'朋友說某檔股票下個月一定漲，問你要不要跟。',options:[
-    {label:'投入 5 萬',stake:5,outcomes:[{p:.35,stakeX:1.8,text:'真的漲了！賺了八成。'},{p:.65,stakeX:.5,text:'消息是假的，認賠一半出場。'}]},
-    {label:'投入 20 萬',stake:20,outcomes:[{p:.45,stakeX:1.8,text:'真的漲了！賺了八成。'},{p:.55,stakeX:.5,text:'消息是假的，認賠一半出場。'}]},
+    {label:'投入 5 萬',stake:5,dice:1,outcomes:[{roll:[5,6],stakeX:1.8,text:'真的漲了！賺了八成。'},{roll:[1,4],stakeX:.5,text:'消息是假的，認賠一半出場。'}]},
+    {label:'投入 20 萬',stake:20,dice:1,outcomes:[{roll:[4,6],stakeX:1.8,text:'真的漲了！賺了八成。'},{roll:[1,3],stakeX:.5,text:'消息是假的，認賠一半出場。'}]},
     {label:'不跟',stake:0,outcomes:[{p:1,text:'你沒有跟。'}]}]},
   {id:'C02',name:'聽到併購小道消息',desc:'聽說某家公司要被收購，股價會大漲。',options:[
-    {label:'買進 10 萬',stake:10,outcomes:[{p:.3,stakeX:2,text:'併購成真，股價翻倍。'},{p:.7,stakeX:.5,text:'只是謠言，股價跌回一半。'}]},
+    {label:'買進 10 萬',stake:10,dice:1,outcomes:[{roll:[5,6],stakeX:2,text:'併購成真，股價翻倍。'},{roll:[1,4],stakeX:.5,text:'只是謠言，股價跌回一半。'}]},
     {label:'不相信',stake:0,outcomes:[{p:1,text:'你決定不碰。'}]}]},
   {id:'C03',name:'朋友邀你合夥開店',desc:'朋友想開手搖飲料店，缺一位出資股東。',options:[
-    {label:'投資 30 萬',stake:30,outcomes:[{p:.6,investment:{name:'飲料店股份',value:30,income:3},text:'生意不錯，每季分紅 3 萬。'},{p:.4,text:'開幕半年就收了，本金全虧。'}]},
+    {label:'投資 30 萬',stake:30,dice:1,outcomes:[{roll:[3,6],investment:{name:'飲料店股份',value:30,income:3},text:'生意不錯，每季分紅 3 萬。'},{roll:[1,2],text:'開幕半年就收了，本金全虧。'}]},
     {label:'婉拒',stake:0,outcomes:[{p:1,text:'你婉拒了。'}]}]},
   {id:'C04',name:'進修機會',desc:'報名課程提升能力，短期花錢、長期加薪。',options:[
     {label:{low:'考證照（8 萬）',office:'在職碩士（15 萬）',exec:'EMBA（40 萬）',free:'線上專業課（6 萬）'},stake:{low:8,office:15,exec:40,free:6},
       outcomes:[{p:1,delayedSalary:{after:2,pct:{low:12,office:10,exec:8,free:10}},text:'兩季後完成課程，收入永久提升。'}]},
     {label:'這次先不要',stake:0,outcomes:[{p:1,text:'你決定先不進修。'}]}]},
   {id:'C05',name:'獵頭挖角',desc:'有公司開出更好的條件。自由業則是收到長期合約邀請。',options:[
-    {label:{low:'跳槽',office:'跳槽',exec:'跳槽',free:'簽長期合約'},stake:0,
-      outcomes:{default:[{p:.7,salary:15,text:'新工作順利，薪水永久提高 15%。'},{p:.3,unemployed:1,text:'試用期沒過，失業一季。'}],
+    {label:{low:'跳槽',office:'跳槽',exec:'跳槽',free:'簽長期合約'},stake:0,dice:1,
+      outcomes:{default:[{roll:[3,6],salary:15,text:'新工作順利，薪水永久提高 15%。'},{roll:[1,2],unemployed:1,text:'試用期沒過，失業一季。'}],
         free:[{p:1,flatIncome:{amount:6,rounds:4},text:'未來 4 季每季多 6 萬固定收入。'}]}},
     {label:'留在原地',stake:0,outcomes:[{p:1,text:'你決定不動。'}]}]},
   {id:'C06',name:'直銷說明會',desc:'老同學邀你加入「穩賺不賠」的事業。',options:[
-    {label:'加入（6 萬）',stake:6,outcomes:[{p:.08,stakeX:4,text:'你是少數真的賺到錢的人。'},{p:.92,text:'貨賣不出去，6 萬全賠。'}]},
+    {label:'加入（6 萬）',stake:6,dice:2,outcomes:[{roll:[11,12],stakeX:4,text:'你是少數真的賺到錢的人。'},{roll:[2,10],text:'貨賣不出去，6 萬全賠。'}]},
     {label:'拒絕',stake:0,outcomes:[{p:1,text:'你看穿了這是老鼠會。'}]}]},
   {id:'C07',name:'加密貨幣暴漲傳聞',desc:'網路上都在說某個幣要上天了。',options:[
-    {label:'投入 10 萬',stake:10,outcomes:[{p:.25,stakeX:3,text:'真的漲了三倍！'},{p:.75,stakeX:.2,text:'幣價崩盤，只剩兩成。'}]},
-    {label:'投入 30 萬',stake:30,outcomes:[{p:.3,stakeX:3,text:'真的漲了三倍！'},{p:.7,stakeX:.25,text:'幣價崩盤，只剩兩成五。'}]},
+    {label:'投入 10 萬',stake:10,dice:2,outcomes:[{roll:[9,12],stakeX:3,text:'真的漲了三倍！'},{roll:[2,8],stakeX:.2,text:'幣價崩盤，只剩兩成。'}]},
+    {label:'投入 30 萬',stake:30,dice:2,outcomes:[{roll:[9,12],stakeX:3,text:'真的漲了三倍！'},{roll:[2,8],stakeX:.25,text:'幣價崩盤，只剩兩成五。'}]},
     {label:'不碰',stake:0,outcomes:[{p:1,text:'你沒有跟風。'}]}]},
   {id:'C08',name:'保險業務推銷',desc:'投保後每季繳保費，遇到重病、車禍、火災或在國外就醫時理賠八成。',options:[
     {label:'投保（每季 0.6 萬）',stake:0,outcomes:[{p:1,insurance:true,text:'保單生效。'}]},
@@ -192,31 +192,43 @@ export const CHANCE_CARDS=[
   {id:'C09',name:'急件找上門',desc:'有人臨時需要人手，報酬不錯但很累。',options:[
     {label:'接下來',stake:0,outcomes:[{p:1,cash:{low:2,office:3,exec:8,free:6},fatigue:25,text:'忙了一整季，多賺一筆，但也累壞了。'}]},
     {label:'推掉',stake:0,outcomes:[{p:1,text:'你選擇休息。'}]}]},
-  {id:'C10',name:'參加互助會（標會）',desc:'每季繳 3 萬，6 季後一次拿回 22 萬。但會頭可能倒會。',options:[
-    {label:'參加',stake:0,outcomes:[{p:.85,investment:{name:'互助會',value:0,income:-3,maturity:6,payout:22},text:'你加入了互助會。'},{p:.15,investment:{name:'互助會',value:0,income:-3,maturity:6,payout:0,collapse:true},text:'你加入了互助會。'}]},
+  {id:'C10',name:'參加互助會（標會）',desc:'每季繳 3 萬，6 季後一次拿回 22 萬。但會頭可能倒會（加入時暗中擲一顆骰子，擲到 1 就會倒會）。',options:[
+    {label:'參加',stake:0,dice:1,hideRoll:true,outcomes:[{roll:[2,6],investment:{name:'互助會',value:0,income:-3,maturity:6,payout:22},text:'你加入了互助會。'},{roll:[1,1],investment:{name:'互助會',value:0,income:-3,maturity:6,payout:0,collapse:true},text:'你加入了互助會。'}]},
     {label:'不參加',stake:0,outcomes:[{p:1,text:'你決定不參加。'}]}]},
   {id:'C11',name:'好友開口借錢',desc:'多年好友急需 10 萬周轉，說半年內一定還。',options:[
-    {label:'借他 10 萬',stake:10,outcomes:[{p:.6,delayedCash:{after:2,amount:11},text:'朋友半年後還了 11 萬。'},{p:.4,text:'朋友從此聯絡不上。'}]},
+    {label:'借他 10 萬',stake:10,dice:1,outcomes:[{roll:[3,6],delayedCash:{after:2,amount:11},text:'朋友半年後還了 11 萬。'},{roll:[1,2],text:'朋友從此聯絡不上。'}]},
     {label:'婉拒',stake:0,outcomes:[{p:1,text:'你婉拒了。'}]}]},
   {id:'C12',name:'預售屋投資',desc:'建商推出預售屋，訂金 50 萬，完工前可轉手。',options:[
-    {label:'下訂（50 萬）',stake:50,outcomes:[{p:.55,stakeX:1.4,text:'房價上漲，轉手賺四成。'},{p:.45,stakeX:.8,text:'房市冷卻，認賠兩成轉手。'}]},
+    {label:'下訂（50 萬）',stake:50,dice:2,outcomes:[{roll:[7,12],stakeX:1.4,text:'房價上漲，轉手賺四成。'},{roll:[2,6],stakeX:.8,text:'房市冷卻，認賠兩成轉手。'}]},
     {label:'不買',stake:0,outcomes:[{p:1,text:'你沒有出手。'}]}]},
   // 互動卡（移植自企業版 P10 策略聯盟、P14 搶下對手大客戶）：指定對象的選項會依其他玩家展開，對方要回應。
   // 實際規則與數值在下方 INTERACT；這裡的 outcomes 只用來在介面上說明機率。
-  {id:'C13',name:'找人合作',interactive:true,desc:'邀請一位玩家合作，對方可以拒絕。答應後 75% 合作順利：雙方收入 +15%，持續 3 季，期間任一方的災難損失由另一方分擔 20%；25% 鬧翻：雙方收入 −10%，持續 2 季。被拒絕可以再邀另一位一次，邀到人的話，拒絕你的人收入 −5%，持續 2 季。',options:[
-    {label:'邀請一位玩家合作',invite:true,stake:0,outcomes:[{p:.75,text:'對方答應後：合作順利，雙方收入 +15%，持續 3 季。'},{p:.25,text:'對方答應後：鬧翻，雙方收入 −10%，持續 2 季。'}]},
+  {id:'C13',name:'找人合作',interactive:true,desc:'邀請一位玩家合作，對方可以拒絕。答應後擲兩顆骰子，≥ 6 合作順利：雙方收入 +15%，持續 3 季，期間任一方的災難損失由另一方分擔 20%；≤ 5 鬧翻：雙方收入 −10%，持續 2 季。被拒絕可以再邀另一位一次，邀到人的話，拒絕你的人收入 −5%，持續 2 季。',options:[
+    {label:'邀請一位玩家合作',invite:true,stake:0,dice:2,outcomes:[{roll:[6,12],text:'對方答應後：合作順利，雙方收入 +15%，持續 3 季。'},{roll:[2,5],text:'對方答應後：鬧翻，雙方收入 −10%，持續 2 季。'}]},
     {label:'自己來',stake:0,outcomes:[{p:1,text:'你決定自己做。'}]}]},
-  {id:'C14',name:'搶下對方的大案子',interactive:true,desc:'付 1 萬投標費，搶另一位玩家的案子。成功率看雙方薪水（20%～80%），對方可以花 1 萬反制讓成功率減半；反制後你沒搶到，投標費歸對方。搶到的話 2 季內每季轉走對方薪資的 10%（最多 3 萬）。失業的人沒有案子可搶。搶自己的合作夥伴算背叛：合作立刻結束，對方 70% 告贏求償。',options:[
+  {id:'C14',name:'搶下對方的大案子',interactive:true,desc:'付 1 萬投標費，搶另一位玩家的案子。擲兩顆骰子，門檻看雙方薪水（4～10），對方可以花 1 萬反制提高門檻；反制後你沒搶到，投標費歸對方。搶到的話 2 季內每季轉走對方薪資的 10%（最多 3 萬）。失業的人沒有案子可搶。搶自己的合作夥伴算背叛：合作立刻結束，對方擲兩顆骰子 ≥ 6 就告贏求償。',options:[
     {label:'指定一位玩家搶案子',steal:true,stake:1,outcomes:[{p:.5,text:'搶到案子。'},{p:.5,text:'沒搶到，投標費拿不回來。'}]},
     {label:'不跟人搶',stake:0,outcomes:[{p:1,text:'你決定不跟人搶。'}]}]}
 ];
 
 // 互動卡規則。合作：同一時間只能有一個；背叛過的兩人不能再合作。搶案：同一人一次只能被搶一件，結束後 2 季內不能再被選。
 export const INTERACT={
-  alliance:{accept:.75,pct:15,rounds:3,falloutPct:-10,falloutRounds:2,share:.2,declinePct:-5,declineRounds:2,maxInvites:2},
-  steal:{fee:1,minChance:.2,maxChance:.8,share:.1,cap:3,rounds:2,counterFee:1,immunity:2},
-  lawsuit:{win:.7,pct:15}   // 背叛：被背叛方 70% 勝訴，賠償＝合作剩餘季數 × 15% × 被背叛方平均薪資，案子也要還回來
+  alliance:{acceptRoll:6,pct:15,rounds:3,falloutPct:-10,falloutRounds:2,share:.2,declinePct:-5,declineRounds:2,maxInvites:2},
+  steal:{fee:1,minTarget:4,maxTarget:10,share:.1,cap:3,rounds:2,counterFee:1,immunity:2},
+  lawsuit:{winRoll:6,pct:15}   // 背叛：被背叛方擲兩顆骰子 ≥ 6 勝訴，賠償＝合作剩餘季數 × 15% × 被背叛方平均薪資，案子也要還回來
 };
+
+/* ---------- 骰子 ---------- */
+// n 顆骰子點數和落在 [lo, hi] 的機率。
+export function diceOdds(n,lo,hi){let c=0;const t=6**n;for(let i=0;i<t;i++){let sum=0,x=i;for(let k=0;k<n;k++){sum+=x%6+1;x=Math.floor(x/6)}if(sum>=lo&&sum<=hi)c++}return c/t}
+export const rollText=(n,lo,hi)=>`${n===2?'兩顆骰':'擲'} ${lo===hi?lo:hi===6*n?`≥ ${lo}`:lo===n?`≤ ${hi}`:`${lo}–${hi}`}`;
+// 機會卡的結果用 roll:[lo,hi] 標點數範圍；這裡自動補上機率 p 與說明文字，介面與 Bot 照常使用 p。
+for(const c of CHANCE_CARDS)for(const o of c.options){
+  const lists=Array.isArray(o.outcomes)?[o.outcomes]:Object.values(o.outcomes);
+  for(const list of lists)for(const x of list)if(x.roll){x.p=diceOdds(o.dice,...x.roll);x.rollText=rollText(o.dice,...x.roll)}
+}
+INTERACT.alliance.accept=diceOdds(2,INTERACT.alliance.acceptRoll,12);
+INTERACT.lawsuit.win=diceOdds(2,INTERACT.lawsuit.winRoll,12);
 
 /* ---------- 投資類機會卡（C15–C22，和其他機會卡混在同一個牌堆） ---------- */
 // 行情：直接用市場卡改動後的景氣成長率，行情係數＝clamp(1 + sens ×（成長率 − 2）, 0.3, 1.8)。
@@ -224,7 +236,7 @@ export const INTERACT={
 //   job   當老闆／換成這份工作（只有 A 工作卡版），收入＝薪資 × 行情；expand：滿 after 季後每季可擲骰 ≥ dice 擴張（現金夠 cost 才能擲，成功才付；收入 +add，最多 max 次）
 //   shop  自己的店但不用顧，保留原本工作；income 為每季收入；也可以擴張
 //   share 出資入股，每季分紅 income × 行情；flightCut：其他玩家每次搭機出國時抽成
-//   rent  收租，每季租金 income × 行情；vacancy 為每季空租機率；house：帳面價值跟著房價走
+//   rent  收租，每季租金 income × 行情；每季擲兩顆骰子 ≤ vacancyRoll 就空租；house：帳面價值跟著房價走
 //   angel 天使投資，滿 after 季後開獎：擲骰 ≤ fail 倒閉、= 6 被併購拿回 winX 倍、其餘繼續經營（每季 keep × 本金 × 行情）
 //   etf   定期定額，每季自動扣 amount，價值跟著股價指數漲跌，每季另有 drift 的長期報酬（遊戲的股價指數會回到 100 附近）
 //   flat  一次付清，未來 rounds 季每季固定 amount
@@ -239,8 +251,8 @@ export const ASSET_CARDS=[
     {key:'partner',type:'share',label:'入股網拍團隊（10 萬）',stake:10,income:.9},
     {key:'small',type:'flat',label:'幫忙代銷（1 萬）',stake:1,amount:.35,rounds:4}]},
   {id:'C17',name:'小套房收租',icon:'🏢',asset:true,sens:.03,desc:'車站旁的小套房要賣。當房東每季收租，房子還會跟著房價增值；但偶爾會遇到奧客或空租。',plans:[
-    {key:'partner',type:'rent',label:'付頭期買下來收租（30 萬）',stake:30,income:2.4,vacancy:.1,house:true},
-    {key:'small',type:'rent',label:'當二房東轉租（2 萬）',stake:2,income:.2,vacancy:.1}]},
+    {key:'partner',type:'rent',label:'付頭期買下來收租（30 萬）',stake:30,income:2.4,vacancyRoll:3,house:true},
+    {key:'small',type:'rent',label:'當二房東轉租（2 萬）',stake:2,income:.2,vacancyRoll:3}]},
   {id:'C18',name:'便利商店加盟',icon:'🏪',asset:true,sens:.02,jobsOnly:true,desc:'連鎖便利商店招募加盟主。收入最穩，但 24 小時營業很累人；沒有資金的話，也可以先去上大夜班。',plans:[
     {key:'owner',type:'job',label:'付加盟金當店長（20 萬）',stake:20,job:{name:'加盟店長',tier:'office',salary:18,living:6,fatigue:10}},
     {key:'small',type:'job',label:'去上大夜班（免費）',stake:0,job:{name:'超商大夜班店員',tier:'low',salary:10,living:4.4,fatigue:5}}]},

@@ -201,7 +201,7 @@ export class Room{
     const now=g.round,ally=p.effects.find(x=>x.source==='C13'&&x.until>=now),d=p.destinyId?destinyById(p.destinyId):null;
     let choice=null;
     if(choosing){
-      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',detail:o.detail||'',odds:o.kind==='asset'?[]:(o.outcomes||[]).map(x=>({p:x.p,text:x.text}))}));
+      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',detail:o.detail||'',odds:o.kind==='asset'?[]:(o.outcomes||[]).map(x=>({p:x.p,rollText:x.rollText||'',text:x.text}))}));
       choice=kind==='airport'?{kind,id:'airport',name:'機場',icon:'✈️',desc:`剛好停在機場，可以買機票出國（${ticketPrice(g,p)?`${ticketPrice(g,p)} 萬`:'免費'}）。國外只用一個轉輪移動，走到終點自動回國。`,notice:'',options:opts}
         :{kind,id:card.id,name:card.name,icon:card.icon||'',desc:card.desc||'',
           ...(kind==='job'?{salary:card.salary,living:card.living,cond:jobConditionText(card),current:job.name}:{}),

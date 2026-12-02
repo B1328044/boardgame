@@ -2,7 +2,7 @@
 // 低：幾乎隨機，或只偏好一種選擇（隨機派／賭徒／保守派）
 // 中：想照最佳策略走，但估算有誤差、常常失誤
 // 高：幾乎不失誤地執行最佳策略
-import {ABROAD_CARDS,INSURANCE,INTERACT} from './data.js';
+import {ABROAD_CARDS,INSURANCE,INTERACT,diceOdds} from './data.js';
 import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue} from './engine.js';
 
 export const BOT_LEVELS={
@@ -62,7 +62,7 @@ export function assetPlanValue(s,p,{cardId,key}){
   }
   if(plan.type==='shop')return plan.income*f*left*w-fatigueCost(baseSalary(p),plan.fatigue)*left+plan.stake*f*.9+expandV;
   if(plan.type==='share')return plan.income*f*left*w+plan.stake*f+(plan.flightCut||0)*left*.3;
-  if(plan.type==='rent')return plan.income*f*(1-plan.vacancy)*left*w+plan.stake;
+  if(plan.type==='rent')return plan.income*f*(1-diceOdds(2,2,plan.vacancyRoll))*left*w+plan.stake;
   if(plan.type==='angel'){
     if(left<=plan.after)return plan.stake;
     const run=(5-plan.fail)/6;
@@ -97,7 +97,7 @@ function jobNet(p,job){
   const pay=job.salary*p.salaryFactor;
   let net=pay-job.living;
   if(job.fatigue)net-=pay*.15;          // 爆肝：等於失去加班的空間
-  if(job.skipChance)net-=job.skipChance*TURN_VALUE;
+  if(job.skipRoll)net-=job.skipRoll/6*TURN_VALUE;
   return net;
 }
 export function jobValue(s,p,job){

@@ -121,7 +121,9 @@ function marketEffectText(e){
   return parts;
 }
 function cardScene(type,inner,extra=''){return `<div class="card-scene card-reveal scope-${type}" role="status">${inner}${extra}</div>`}
-function choiceButtons(p,opts){return `<div class="choice-row">${opts.map(o=>`<button class="card-continue ${o.stake||o.key==='take'||o.key==='fly'||o.kind?'':'ghost'}" type="button" data-action="choose" data-value="${o.index}" ${o.affordable&&!p.bot?'':'disabled'} title="${h(o.outcomes.map(x=>`${Math.round(x.p*100)}%：${x.text}`).join('\n'))}">${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</button>`).join('')}</div>`}
+// 結果的機率說明：用骰子決定的顯示點數範圍與換算的機率。
+const oddsText=x=>x.rollText?`${x.rollText}（${Math.round(x.p*100)}%）`:`${Math.round(x.p*100)}%`;
+function choiceButtons(p,opts){return `<div class="choice-row">${opts.map(o=>`<button class="card-continue ${o.stake||o.key==='take'||o.key==='fly'||o.kind?'':'ghost'}" type="button" data-action="choose" data-value="${o.index}" ${o.affordable&&!p.bot?'':'disabled'} title="${h(o.outcomes.map(x=>`${oddsText(x)}：${x.text}`).join('\n'))}">${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</button>`).join('')}</div>`}
 function centerContent(){
   const p=currentPlayer();
   if(animation)return null;
@@ -418,12 +420,12 @@ function cardViewMarkup(kind,id,playerId){
   const row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
   if(kind==='destiny'){const d=destinyById(id);return {type:'destiny',label:'天命卡',icon:d.icon,name:d.name,desc:h(d.desc),facts:row('公開','明牌，整局有效')}}
   if(kind==='role'){const r=roleById(id);return {type:'job',label:'角色',icon:r.icon,name:`${r.name} · ${r.title}`,desc:h(r.story),facts:row('季收入',m(r.salary))+row('季生活費',m(r.living))+row('勝利目標',h(r.goal.text))}}
-  if(kind==='job'){const j=jobById(id===BASE_JOB.id?null:id);return {type:'job',label:j.cond?'工作卡':'基本工作',icon:j.icon,name:j.name,desc:h(j.desc),facts:row('每季收入',m(j.salary))+row('每季生活費',m(j.living))+row('收入階層',h(tierName(j.tier)))+(j.cond?row('取得條件',h(jobConditionText(j))):'')+(j.perk?row('特權',j.perk==='flyFree'?'搭機出國免費':'機票半價'):'')+(j.fatigue?row('副作用',`每季疲勞 +${j.fatigue}`):'')+(j.skipChance?row('副作用',`每回合 ${Math.round(j.skipChance*100)}% 出海無法移動`):'')}}
+  if(kind==='job'){const j=jobById(id===BASE_JOB.id?null:id);return {type:'job',label:j.cond?'工作卡':'基本工作',icon:j.icon,name:j.name,desc:h(j.desc),facts:row('每季收入',m(j.salary))+row('每季生活費',m(j.living))+row('收入階層',h(tierName(j.tier)))+(j.cond?row('取得條件',h(jobConditionText(j))):'')+(j.perk?row('特權',j.perk==='flyFree'?'搭機出國免費':'機票半價'):'')+(j.fatigue?row('副作用',`每季疲勞 +${j.fatigue}`):'')+(j.skipRoll?row('副作用',`每回合擲一顆骰子，1–${j.skipRoll} 出海無法移動`):'')}}
   if(kind==='debt'){const p=state.players.find(x=>x.id===playerId),d=p?.debts.find(x=>x.id===id);if(!d)return null;return {type:'debt',label:d.public?'負債卡 · 明牌':'負債卡',icon:d.type==='auto'?'🚗':d.type==='student'?'🎓':d.type==='mortgage'?'🏠':'💳',name:d.name,desc:`${h(p.name)} 的負債。每季結算先付利息，其餘攤還本金，也可以在理財時間提前還款。`,facts:row('剩餘本金',m(d.balance))+row('年利率',`${debtRate(state,d)}%`)+row('每季應繳',m(d.payment))}}
   const c=cardById(id),t=chipType(id);if(!c)return null;
   if(t==='job')return cardViewMarkup('job',id);
   if(c.asset)return {type:'chance',label:`機會卡 · ${c.id}`,icon:c.icon,name:c.name,desc:h(c.desc),facts:c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>row(h(x.label),h(assetPlanText(c,x)))).join('')+(c.sens?row('目前行情',`×${assetFactor(state,c)}（敏感度 ${c.sens}）`):'')};
-  const facts=t==='market'?marketEffectText(c).map(x=>row('影響',h(x))).join(''):t==='chance'?c.options.map(o=>{const label=typeof o.label==='object'?Object.values(o.label).join('／'):o.label;const outs=Array.isArray(o.outcomes)?o.outcomes:o.outcomes.default;return row(h(label),outs.map(x=>`${Math.round(x.p*100)}% ${h(x.text)}`).join('<br>'))}).join(''):t==='loss'?row('保險',c.insurable?'理賠八成':'不理賠'):'';
+  const facts=t==='market'?marketEffectText(c).map(x=>row('影響',h(x))).join(''):t==='chance'?c.options.map(o=>{const label=typeof o.label==='object'?Object.values(o.label).join('／'):o.label;const outs=Array.isArray(o.outcomes)?o.outcomes:o.outcomes.default;return row(h(label),outs.map(x=>`${oddsText(x)} ${h(x.text)}`).join('<br>'))}).join(''):t==='loss'?row('保險',c.insurable?'理賠八成':'不理賠'):'';
   return {type:t,label:`${typeLabel[t]}卡 · ${c.id}`,icon:typeIcon[t],name:c.name,desc:h(c.desc),facts};
 }
 function openCardView(kind,id,playerId){
@@ -443,7 +445,7 @@ function renderLibrary(){
   const jobs=[BASE_JOB,...JOBS].map(j=>`<div class="library-item"><div><strong>${j.id} · ${j.icon} ${h(j.name)}</strong><p>${h(j.desc)}</p><p class="lib-effects">${j.cond?`條件：${h(jobConditionText(j))}`:'沒有工作卡時'}${j.perk==='flyFree'?'；搭機免費':j.perk==='flyHalf'?'；機票半價':''}</p></div><span>+${m(j.salary)}／季<br><small>生活費 ${m(j.living)} · ${h(tierName(j.tier))}</small></span></div>`).join('');
   const fortune=FORTUNE_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span>${typeof c.cash==='object'?groups.map(r=>`${r.name} ${m(c.cash[r.id])}`).join('<br>'):'+'+m(c.cash)}<br><small>機率 ${(c.weight/totalW*100).toFixed(c.weight<1?2:1)}%</small></span></div>`).join('');
   const market=MARKET_EVENTS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${marketEffectText(c).map(h).join('；')}</p></div><span>${c.duration} 季</span></div>`).join('');
-  const chance=CHANCE_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${c.options.map(o=>{const label=typeof o.label==='object'?Object.values(o.label).join('／'):o.label;const outs=Array.isArray(o.outcomes)?o.outcomes:o.outcomes.default;return `${h(label)}：${outs.map(x=>`${Math.round(x.p*100)}% ${h(x.text)}`).join(' ')}`}).join('<br>')}</p></div></div>`).join('');
+  const chance=CHANCE_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${c.options.map(o=>{const label=typeof o.label==='object'?Object.values(o.label).join('／'):o.label;const outs=Array.isArray(o.outcomes)?o.outcomes:o.outcomes.default;return `${h(label)}：${outs.map(x=>`${oddsText(x)} ${h(x.text)}`).join(' ')}`}).join('<br>')}</p></div></div>`).join('');
   const assetCards=ASSET_CARDS.filter(c=>!(IS_ROLES&&c.jobsOnly));
   const assets=assetCards.map(c=>`<div class="library-item"><div><strong>${c.id} · ${c.icon} ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>`${h(x.label)}：${h(assetPlanText(c,x))}`).join('<br>')}</p></div><span>${c.sens?`景氣敏感度 ${c.sens}`:'跟著股價指數'}</span></div>`).join('');
   const loss=LOSS_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span>${c.insurable?'保險理賠八成':'保險不理賠'}</span></div>`).join('');

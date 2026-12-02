@@ -1,4 +1,4 @@
-import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ECONOMY,INSURANCE,FATIGUE,OVERTIME,CREDIT,CENTRAL_BANK_RULES,RATE_BOUNDS,ECON_TILES,INTERACT,ASSET_CARDS,ASSET_JOBS} from './data.js';
+import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ECONOMY,INSURANCE,FATIGUE,OVERTIME,CREDIT,CENTRAL_BANK_RULES,RATE_BOUNDS,ECON_TILES,INTERACT,ASSET_CARDS,ASSET_JOBS,diceOdds} from './data.js';
 
 // 兩種玩法共用同一套引擎：
 //   jobs（A 工作卡版）：所有人從基本工作與學貸開始，靠工作卡換工作，淨資產先到目標者獲勝。
@@ -24,6 +24,7 @@ const nextRandom=state=>{let x=state.rng|0;x^=x<<13;x^=x>>>17;x^=x<<5;state.rng=
 const weightedPick=(state,items)=>{const total=items.reduce((s,x)=>s+x.weight,0);let r=nextRandom(state)*total;for(const x of items){r-=x.weight;if(r<0)return x}return items.at(-1)};
 const pickOutcome=(state,outcomes)=>{let r=nextRandom(state);for(const o of outcomes){r-=o.p;if(r<0)return o}return outcomes.at(-1)};
 const d6=state=>1+Math.floor(nextRandom(state)*6);
+const rollN=(state,n)=>{let sum=0;for(let k=0;k<n;k++)sum+=d6(state);return sum};
 const playerById=(state,id)=>state.players.find(p=>p.id===id);
 const current=state=>state.players[state.turnIndex];
 const say=(state,text)=>state.log.unshift(`第 ${state.round} 季｜${text}`);
@@ -193,7 +194,7 @@ export function assetPlanText(card,plan){
   if(plan.type==='job')return `成為「${plan.job.name}」：每季收入 ${plan.job.salary} 萬 × 行情、生活費 ${plan.job.living} 萬${plan.job.fatigue?`、每季疲勞 +${plan.job.fatigue}`:''}${plan.job.flightCut?`；其他玩家每次搭機出國抽成 ${plan.job.flightCut} 萬`:''}。${ex}`;
   if(plan.type==='shop')return `保留原本的工作，每季收入 ${plan.income} 萬 × 行情${plan.fatigue?`、疲勞 +${plan.fatigue}`:''}。${ex}`;
   if(plan.type==='share')return `每季分紅 ${plan.income} 萬 × 行情${plan.flightCut?`；其他玩家每次搭機出國抽成 ${plan.flightCut} 萬`:''}。隨時可以照行情賣回。`;
-  if(plan.type==='rent')return `每季租金 ${plan.income} 萬 × 行情，${Math.round(plan.vacancy*100)}% 機率空租沒有租金。${plan.house?'房子價值跟著房價漲跌。':''}`;
+  if(plan.type==='rent')return `每季租金 ${plan.income} 萬 × 行情；每季擲兩顆骰子，≤ ${plan.vacancyRoll} 就空租沒有租金。${plan.house?'房子價值跟著房價漲跌。':''}`;
   if(plan.type==='angel')return `${plan.after} 季後開獎：擲骰 1–${plan.fail} 倒閉歸零、${plan.fail+1}–5 繼續經營（每季 ${round2(plan.stake*plan.keep)} 萬 × 行情）、6 被併購拿回 ${plan.winX} 倍。開獎前不能賣。`;
   if(plan.type==='etf')return `每季自動扣 ${plan.amount} 萬買進，價值跟著股價指數漲跌，長期每季約 +${plan.drift*100}%。隨時可以賣掉停扣。`;
   if(plan.type==='flat')return `未來 ${plan.rounds} 季每季固定 +${plan.amount} 萬。`;
@@ -462,7 +463,12 @@ const allied=(state,a,b)=>activeAlliance(state,a)?.partnerId===b.id;
 const beingRobbed=(state,t)=>t.flatIncomes.some(x=>x.label==='被搶走的案子'&&x.until>=state.round);
 // 搶案成功率：自己的平均薪資 ÷（自己＋對方），限制在 20%～80%；
 // 天命卡「人脈王」再 +15 個百分點。
-export function stealChance(p,t){const S=INTERACT.steal;return round2(clamp(baseSalary(p)/(baseSalary(p)+baseSalary(t))+(hasDestiny(p,'D05')?.15:0),S.minChance,S.maxChance))}
+// 搶案：擲兩顆骰子 ≥ 門檻才搶到。門檻依雙方薪水換算（自己的薪水佔比越高，門檻越低，4～10）；
+// 天命卡「人脈王」門檻 −1；對方反制時門檻提高到成功率約減半。
+const nearestTarget=(chance,lo,hi)=>{let best=lo;for(let t=lo;t<=hi;t++)if(Math.abs(diceOdds(2,t,12)-chance)<Math.abs(diceOdds(2,best,12)-chance))best=t;return best};
+export function stealTarget(p,t){const S=INTERACT.steal,ratio=baseSalary(p)/(baseSalary(p)+baseSalary(t));return nearestTarget(ratio,S.minTarget,S.maxTarget)-(hasDestiny(p,'D05')?1:0)}
+export const counterTarget=target=>nearestTarget(diceOdds(2,target,12)/2,target+1,12);
+export function stealChance(p,t){return round2(diceOdds(2,stealTarget(p,t),12))}
 export const stealAmount=t=>round2(Math.min(INTERACT.steal.cap,baseSalary(t)*INTERACT.steal.share));
 function inviteBlock(state,p,t,declined){
   if(declined.includes(t.id))return '已經拒絕過你';
@@ -483,13 +489,13 @@ export function respondOptions(state){
   const from=playerById(state,r.fromId),t=playerById(state,r.targetId),A=INTERACT.alliance,S=INTERACT.steal;
   if(r.type==='alliance')return {type:r.type,from:from.name,to:t.name,
     question:`${from.name}邀請你合作，要答應嗎？`,
-    yes:{label:'答應合作',detail:`${Math.round(A.accept*100)}% 合作順利：雙方收入 +${A.pct}%，持續 ${A.rounds} 季，期間災難損失互相分擔 ${Math.round(A.share*100)}%；${Math.round((1-A.accept)*100)}% 鬧翻：雙方收入 ${A.falloutPct}%，持續 ${A.falloutRounds} 季。`},
+    yes:{label:'答應合作',detail:`擲兩顆骰子 ≥ ${A.acceptRoll}（${Math.round(A.accept*100)}%）合作順利：雙方收入 +${A.pct}%，持續 ${A.rounds} 季，期間災難損失互相分擔 ${Math.round(A.share*100)}%；≤ ${A.acceptRoll-1} 鬧翻：雙方收入 ${A.falloutPct}%，持續 ${A.falloutRounds} 季。`},
     no:{label:'拒絕',detail:state.players.filter(x=>!x.bankrupt).length>2?`如果${from.name}之後邀到別人合作成功，你收入 ${A.declinePct}%，持續 ${A.declineRounds} 季。`:'兩人局拒絕沒有風險。'}};
-  const betray=allied(state,from,t),amount=stealAmount(t);
+  const betray=allied(state,from,t),amount=stealAmount(t),target=r.target??stealTarget(from,t),ct=counterTarget(target);
   return {type:r.type,from:from.name,to:t.name,
     question:`${from.name}要搶你的案子${betray?'（你們正在合作，這是背叛）':''}，要花 ${money(S.counterFee)} 反制嗎？`,
-    yes:{label:`反制（${money(S.counterFee)}）`,detail:`對方成功率從 ${Math.round(r.chance*100)}% 降到 ${Math.round(r.chance*50)}%；對方沒搶到的話，投標費 ${money(S.fee)} 歸你。`,affordable:t.cash>=S.counterFee},
-    no:{label:'不反制',detail:`對方有 ${Math.round(r.chance*100)}% 機會搶到，2 季內每季轉走你 ${money(amount)}。`}};
+    yes:{label:`反制（${money(S.counterFee)}）`,detail:`對方要擲兩顆骰子 ≥ ${target}（${Math.round(diceOdds(2,target,12)*100)}%），反制後提高到 ≥ ${ct}（${Math.round(diceOdds(2,ct,12)*100)}%）；對方沒搶到的話，投標費 ${money(S.fee)} 歸你。`,affordable:t.cash>=S.counterFee},
+    no:{label:'不反制',detail:`對方擲兩顆骰子 ≥ ${target}（${Math.round(diceOdds(2,target,12)*100)}%）就搶到，2 季內每季轉走你 ${money(amount)}。`}};
 }
 export function respond(state,playerId,yes){
   const r=state.pendingResponse,t=responder(state);
@@ -498,20 +504,20 @@ export function respond(state,playerId,yes){
   state.pendingResponse=null;
   if(r.type==='alliance'){
     if(yes){
-      const ok=nextRandom(state)<A.accept;
+      const roll=rollN(state,2),ok=roll>=A.acceptRoll;
       if(ok){
         const until=state.round+A.rounds-1;
         for(const x of [p,t])x.effects.push({source:'C13',income:A.pct,until,partnerId:x===p?t.id:p.id});
         const losers=r.declined.map(id=>playerById(state,id)).filter(x=>x&&!x.bankrupt);
         for(const x of losers)x.effects.push({source:'C13-decline',income:A.declinePct,until:state.round+A.declineRounds-1});
         const extra=losers.length?`；拒絕邀請的${losers.map(x=>x.name).join('、')}收入 ${A.declinePct}%，持續 ${A.declineRounds} 季`:'';
-        state.lastResult={text:`${t.name}答應了，合作順利：雙方收入 +${A.pct}%，到第 ${until} 季${extra}。`,cash:0,option:`邀請 ${t.name} 合作`};
-        say(state,`${p.name}與${t.name}合作，雙方收入 +${A.pct}%，到第 ${until} 季${extra}。`);
+        state.lastResult={text:`${t.name}答應了，擲出 ${roll}，合作順利：雙方收入 +${A.pct}%，到第 ${until} 季${extra}。`,cash:0,option:`邀請 ${t.name} 合作`};
+        say(state,`${p.name}與${t.name}合作（擲出 ${roll}），雙方收入 +${A.pct}%，到第 ${until} 季${extra}。`);
       } else {
         const until=state.round+A.falloutRounds-1;
         for(const x of [p,t])x.effects.push({source:'C13-fallout',income:A.falloutPct,until});
-        state.lastResult={text:`${t.name}答應了，但合作鬧翻：雙方收入 ${A.falloutPct}%，到第 ${until} 季。`,cash:0,option:`邀請 ${t.name} 合作`};
-        say(state,`${p.name}和${t.name}合作鬧翻，雙方收入 ${A.falloutPct}%，到第 ${until} 季。`);
+        state.lastResult={text:`${t.name}答應了，但擲出 ${roll}，合作鬧翻：雙方收入 ${A.falloutPct}%，到第 ${until} 季。`,cash:0,option:`邀請 ${t.name} 合作`};
+        say(state,`${p.name}和${t.name}合作鬧翻（擲出 ${roll}），雙方收入 ${A.falloutPct}%，到第 ${until} 季。`);
       }
       advanceQueue(state);
     } else {
@@ -530,15 +536,17 @@ export function respond(state,playerId,yes){
     if(t.cash<S.counterFee)throw Error(`現金不足，反制需要 ${money(S.counterFee)}。`);
     t.cash=round2(t.cash-S.counterFee);countered=true;
   }
-  resolveSteal(state,p,t,{countered,chance:r.chance});
+  resolveSteal(state,p,t,{countered,target:r.target});
   return state.lastResult;
 }
-function resolveSteal(state,p,t,{countered,chance=stealChance(p,t)}){
+function resolveSteal(state,p,t,{countered,target}){
   const S=INTERACT.steal,L=INTERACT.lawsuit,round=state.round;
   const ally=activeAlliance(state,p),betray=ally?.partnerId===t.id;
-  const finalChance=countered?chance/2:chance,ok=nextRandom(state)<finalChance;
+  target??=stealTarget(p,t);
+  const need=countered?counterTarget(target):target,roll=rollN(state,2),ok=roll>=need;
   const parts=[];let gained=0;
-  if(countered)parts.push(`${t.name}花 ${money(S.counterFee)} 反制，成功率降到 ${Math.round(finalChance*100)}%`);
+  if(countered)parts.push(`${t.name}花 ${money(S.counterFee)} 反制，門檻提高到 ${need}`);
+  parts.push(`擲出 ${roll}（需 ≥ ${need}）`);
   let stolen=null;
   if(ok){
     const amount=stealAmount(t),until=round+S.rounds-1;
@@ -557,12 +565,13 @@ function resolveSteal(state,p,t,{countered,chance=stealChance(p,t)}){
     for(const x of [p,t])x.effects=x.effects.filter(e=>!(e.source==='C13'&&(e.partnerId===p.id||e.partnerId===t.id)));
     p.feuds=[...new Set([...(p.feuds??[]),t.id])];t.feuds=[...new Set([...(t.feuds??[]),p.id])];
     parts.push('背叛了合作，合作立刻結束');
-    if(nextRandom(state)<L.win){
+    const lr=rollN(state,2);
+    if(lr>=L.winRoll){
       const comp=round2(left*L.pct/100*baseSalary(t));
       p.cash=round2(p.cash-comp);t.cash=round2(t.cash+comp);gained-=comp;
       if(stolen){p.flatIncomes=p.flatIncomes.filter(x=>!(x.label==='搶下的案子'&&x.victimId===t.id&&x.until===stolen.until));t.flatIncomes=t.flatIncomes.filter(x=>!(x.label==='被搶走的案子'&&x.byId===p.id&&x.until===stolen.until))}
-      parts.push(`${t.name}告贏了，${p.name}賠償 ${money(comp)}${stolen?'，案子也還回去':''}`);
-    } else parts.push(`${t.name}的官司敗訴，沒有拿到賠償`);
+      parts.push(`${t.name}打官司擲出 ${lr}，告贏了，${p.name}賠償 ${money(comp)}${stolen?'，案子也還回去':''}`);
+    } else parts.push(`${t.name}打官司擲出 ${lr}（需 ≥ ${L.winRoll}），敗訴，沒有拿到賠償`);
   }
   const text=parts.join('；')+'。';
   state.lastResult={text,cash:round2(gained-S.fee),option:`搶 ${t.name} 的案子`};
@@ -616,15 +625,15 @@ export function chanceOptions(state,p,card){
   const declined=pc?.cardId===card.id?pc.declined??[]:[],invites=pc?.cardId===card.id?pc.invites??0:0;
   const others=state.players.filter(x=>x.id!==p.id&&!x.bankrupt);
   for(const o of card.options){
-    const base={key:'option',label:val(o.label,p.roleId),stake:val(o.stake,p.roleId),outcomes:Array.isArray(o.outcomes)?o.outcomes:o.outcomes[p.roleId]??o.outcomes.default};
+    const base={key:'option',dice:o.dice||0,hideRoll:!!o.hideRoll,label:val(o.label,p.roleId),stake:val(o.stake,p.roleId),outcomes:Array.isArray(o.outcomes)?o.outcomes:o.outcomes[p.roleId]??o.outcomes.default};
     if(o.invite){
       const own=activeAlliance(state,p);
       for(const t of others)list.push({...base,kind:'invite',label:`${invites?'改邀':'邀請'} ${t.name} 合作`,targetId:t.id,reason:own?'你已經有合作對象':inviteBlock(state,p,t,declined)});
     } else if(o.steal){
       for(const t of others){
-        const chance=stealChance(p,t),amount=stealAmount(t),betray=allied(state,p,t);
-        list.push({...base,kind:'steal',label:`搶 ${t.name} 的案子${betray?'（背叛合作）':''}`,targetId:t.id,chance,amount,betray,reason:stealBlock(state,t),
-          outcomes:[{p:chance,text:`搶到：2 季內每季轉走 ${money(amount)}${betray?'；但這是背叛，合作立刻結束，對方 70% 告贏求償':''}`},{p:round2(1-chance),text:`沒搶到，投標費 ${money(S.fee)} 拿不回來${betray?'；背叛照樣成立':''}`}]});
+        const target=stealTarget(p,t),chance=stealChance(p,t),amount=stealAmount(t),betray=allied(state,p,t);
+        list.push({...base,kind:'steal',label:`搶 ${t.name} 的案子${betray?'（背叛合作）':''}`,targetId:t.id,target,chance,amount,betray,reason:stealBlock(state,t),
+          outcomes:[{p:chance,rollText:`兩顆骰 ≥ ${target}`,text:`搶到：2 季內每季轉走 ${money(amount)}${betray?`；但這是背叛，合作立刻結束，對方擲兩顆骰子 ≥ ${INTERACT.lawsuit.winRoll} 就告贏求償`:''}`},{p:round2(1-chance),rollText:`兩顆骰 ≤ ${target-1}`,text:`沒搶到，投標費 ${money(S.fee)} 拿不回來${betray?'；背叛照樣成立':''}`}]});
       }
     } else list.push({...base,label:invites&&card.id==='C13'?'不找了，自己來':base.label});
   }
@@ -684,16 +693,20 @@ export function resolveChoice(state,playerId,index){
     if(opt.kind==='steal'){
       p.cash=round2(p.cash-opt.stake);state.pendingChoice=null;
       say(state,`${p.name}付了投標費，要搶${t.name}的案子${opt.betray?'（對方是合作夥伴）':''}。`);
-      if(t.cash<INTERACT.steal.counterFee){resolveSteal(state,p,t,{countered:false});return {done:true}}
-      state.pendingResponse={type:'counter',fromId:p.id,targetId:t.id,cardId:card.id,chance:opt.chance};
+      if(t.cash<INTERACT.steal.counterFee){resolveSteal(state,p,t,{countered:false,target:opt.target});return {done:true}}
+      state.pendingResponse={type:'counter',fromId:p.id,targetId:t.id,cardId:card.id,chance:opt.chance,target:opt.target};
       state.phase='respond';state.lastResult=null;
       return {pending:true};
     }
     p.cash=round2(p.cash-opt.stake);
-    const o=pickOutcome(state,opt.outcomes),before=p.cash;
+    // 有骰子的選項：擲 opt.dice 顆骰子，看點數落在哪個結果的範圍。
+    let roll=null,o;
+    if(opt.dice&&opt.outcomes.some(x=>x.roll)){roll=rollN(state,opt.dice);o=opt.outcomes.find(x=>roll>=x.roll[0]&&roll<=x.roll[1])}
+    else o=pickOutcome(state,opt.outcomes);
+    const before=p.cash;
     applyEffects(state,p,o,opt.stake);
-    cash=round2(p.cash-before-opt.stake);text=o.text;
-    say(state,`${p.name}選擇「${opt.label}」：${o.text}`);
+    cash=round2(p.cash-before-opt.stake);text=roll!==null&&!opt.hideRoll?`擲出 ${roll}：${o.text}`:o.text;
+    say(state,`${p.name}選擇「${opt.label}」：${text}`);
   }
   state.lastResult={text,cash,option:opt.label};
   state.pendingChoice=null;
@@ -837,10 +850,10 @@ function advance(state){
     if(!state.players[i].bankrupt)break;
   }
   state.turnIndex=i;state.dice=null;state.reels=null;state.effReels=null;state.lastDraw=null;state.lastResult=null;state.lastMove=null;state.lastExam=null;state.queue=[];state.skipReason=null;state.turnCards=[];
-  const p=current(state),job=jobOf(p);
+  const p=current(state),job=jobOf(p);let sea=0;
   if(p.waitTurns>0){p.waitTurns--;state.phase='skip';state.skipReason=p.waitReason||'暫停';say(state,`${p.name}本回合無法移動（${state.skipReason}）。`);if(!p.waitTurns)p.waitReason=null}
   else if(p.training)state.phase='exam';
-  else if(job.skipChance&&p.track==='main'&&nextRandom(state)<job.skipChance){state.phase='skip';state.skipReason='出海作業中';say(state,`${p.name}出海作業，本回合無法移動。`)}
+  else if(job.skipRoll&&p.track==='main'&&(sea=d6(state))<=job.skipRoll){state.phase='skip';state.skipReason=`出海作業中（擲出 ${sea}）`;say(state,`${p.name}擲出 ${sea}，出海作業，本回合無法移動。`)}
   else state.phase='roll';
   return null;
 }
@@ -860,8 +873,11 @@ export function settleRound(state){
     for(const s of p.pendingSalary.filter(x=>x.at<=round))p.salaryFactor=round2(p.salaryFactor*(1+s.pct/100)*10000)/10000;
     p.pendingSalary=p.pendingSalary.filter(x=>x.at>round);
     // 收租：每間各自擲空租。
-    for(const a of (p.assets??[]).filter(a=>a.type==='rent')){const plan=assetPlan(a.cardId,a.key);if(nextRandom(state)<plan.vacancy){a.vacantRound=round;say(state,`${p.name}的「${cardById(a.cardId).name}」這季遇到空租，沒有租金。`)}}
-    const q=computeQuarter(state,p,{random:nextRandom(state)});
+    for(const a of (p.assets??[]).filter(a=>a.type==='rent')){const plan=assetPlan(a.cardId,a.key);const vr=rollN(state,2);if(vr<=plan.vacancyRoll){a.vacantRound=round;say(state,`${p.name}的「${cardById(a.cardId).name}」擲出 ${vr}，這季遇到空租，沒有租金。`)}}
+    // 自由業（含直播網紅）每季擲一顆骰子決定收入倍數：倍數＝最低 + 幅度 ×（點數 − 1）÷ 5。
+    const incomeRoll=d6(state),jq=jobOf(p);
+    if(jq.tier==='free'&&!jq.asset&&!p.unemployedRounds){const [lo,span]=jq.vol??[.35,1.3];say(state,`${p.name}的收入擲出 ${incomeRoll}：本季收入 ×${round2(lo+span*(incomeRoll-1)/5)}。`)}
+    const q=computeQuarter(state,p,{random:(incomeRoll-1)/5});
     // 還款：先算利息，再攤還本金。
     for(const d of p.debts){const {interest,pay}=debtDue(state,d);d.balance=round2(d.balance-(pay-interest))}
     p.debts=p.debts.filter(d=>d.balance>0.001);
