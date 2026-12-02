@@ -564,3 +564,19 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
   .tg-drawer{top:auto;bottom:0;right:0;left:0;width:auto;max-height:72vh;border-radius:18px 18px 0 0;transform:translateY(105%)}
 }
 @media(prefers-reduced-motion:reduce){.tg-drawer{transition:none}}
+
+/* 資產卡（投資類機會卡） */
+:root{--asset:#9a7614}
+.card-scene.scope-asset{--deck-dark:#7d5f0f;--deck-light:#9a7614;--deck-shadow:#efe1b8;--deck-edge:#fbf5e3}
+.viewer-card.scope-asset{--deck-dark:#7d5f0f;--deck-light:#d8bd6c}
+.lib-title.t-asset,.t-asset{color:var(--asset)}
+.card-chip.t-asset{background:#fbf5e3;border-color:#efe1b8;color:#7d5f0f}
+.tbl-card.tone-asset .tbl-card-inner{fill:#fbf3dc;stroke:#b08a1e}
+.asset-plans{margin:8px 0 0;padding-left:18px;text-align:left;font-size:13px;line-height:1.5}
+.asset-plans li+li{margin-top:4px}
+.asset-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}
+.asset-list li{border:1px solid var(--line,#d9dfdb);border-radius:10px;padding:8px 10px;display:grid;gap:6px}
+.asset-list small{color:var(--muted,#6b7a80)}
+.asset-list .action-row{display:flex;flex-wrap:wrap;gap:6px}
+.asset-list .action-row button{flex:1 1 auto;font-size:12px}
+.asset-list .action-row button small{display:block;font-size:10px}

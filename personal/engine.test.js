@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BOARD,HIGHWAY,ABROAD,JOBS,DESTINIES,START,GOAL,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS} from './data.js';
+import {BOARD,HIGHWAY,ABROAD,JOBS,DESTINIES,START,GOAL,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ASSET_CARDS} from './data.js';
 import {createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,repayDebt,borrow,buyCar,carOffer,computeQuarter,settleRound,totalDebt,netWorth,goalProgress,evaluateCentralBank,exportGame,importGame,chanceOptions,chanceDeck,cardById,movementPath,ticketPrice,jobOf} from './engine.js';
 
 const game=(n=2,extra={},destinies=[])=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:destinies[i]})),seed:42,dealDestinies:true,...extra});
@@ -77,7 +77,7 @@ test('國外卡都能結算；詐騙園區會受困，學習天才少等一回�
   const t=game(2,{},['D02','D01']);at(t,2,'abroad');draw(t,'abroad','A10');assert.equal(t.players[0].waitTurns,0);
 });
 test('工作卡混在機會牌堆；被持有的工作卡不會再被抽到',()=>{
-  const s=game();assert.equal(chanceDeck(s).length,CHANCE_CARDS.length+JOBS.length);
+  const s=game();assert.equal(chanceDeck(s).length,CHANCE_CARDS.length+JOBS.length+ASSET_CARDS.length);
   s.players[1].jobId='J09';assert.ok(!chanceDeck(s).some(c=>c.id==='J09'));
 });
 test('無條件工作卡：直接上工，階層與薪水跟著改變',()=>{

@@ -4,7 +4,7 @@
 //   預設全部為高難度 Bot；--levels 改為混合低／中／高難度。
 import {writeFileSync} from 'node:fs';
 import {DESTINIES,ROLES,GOAL} from './data.js';
-import {createGame,rollDice,drawEvent,resolveChoice,respond,responder,takeExam,endTurn,setOvertime,repayDebt,buyCar,buyHouse,netWorth,totalDebt,jobOf,goalProgress,chanceOptions,cardById} from './engine.js';
+import {createGame,rollDice,drawEvent,resolveChoice,respond,responder,takeExam,endTurn,setOvertime,repayDebt,buyCar,buyHouse,netWorth,totalDebt,jobOf,goalProgress,chanceOptions,cardById,expandAsset,sellAsset} from './engine.js';
 import {makeBot,botChoice,botRespond,botManageStep} from './bot.js';
 
 // 互動卡統計：每個選項被選幾次、回應結果。
@@ -24,6 +24,7 @@ function playTurn(s,rng,opts){
     else if(s.phase==='choice'){
       const pc=s.pendingChoice,card=pc.cardId?cardById(pc.cardId):null,i=botChoice(s,p,rng);
       if(card?.interactive){const o=chanceOptions(s,p,card)[i];count(`${card.id} ${o.kind==='invite'?'邀請':o.kind==='steal'?(o.betray?'搶（背叛）':'搶'):'不參與'}`)}
+      if(card?.asset)count(`${card.id} ${chanceOptions(s,p,card)[i].key}`);
       resolveChoice(s,p.id,i);
     } else {
       const t=responder(s),r=s.pendingResponse,yes=botRespond(s,t,rng);
@@ -37,6 +38,8 @@ function playTurn(s,rng,opts){
     else if(step.type==='repay')repayDebt(s,p.id,step.debtId,step.amount);
     else if(step.type==='car')buyCar(s,p.id,step.mode);
     else if(step.type==='house')buyHouse(s,p.id);
+    else if(step.type==='expand'){const r=expandAsset(s,p.id,step.assetId);count(`擴張 ${r.cardId} ${r.ok?'成功':'失敗'}`)}
+    else if(step.type==='sell'){sellAsset(s,p.id,step.assetId);count('出售資產')}
   }
   if(s.status==='playing')return endTurn(s);
 }
@@ -63,6 +66,7 @@ export function runSim(games,size,{quiet=false,offset=0,maxRounds=24,levels=null
       if(p.owns.car){carSeats++;carWins+=share}flights+=p.stats.flights;
       records?.push({game:offset+g+1,players:size,seat:seat+1,variant,level:p.bot.level,style:p.bot.style||'',destiny:p.destinyId,
         job:variant==='roles'?p.roleId:job.id,jobName:job.name,tier:p.roleId,jobsTaken:p.stats.jobs.length,car:p.owns.car?1:0,carPolicy:p.simCar||carPolicy,flights:p.stats.flights,homePasses:p.stats.homePasses,
+        assetsTaken:(p.stats.assetCards||[]).join(' '),assetCount:(p.stats.assetCards||[]).length,assetsHeld:(p.assets||[]).map(a=>`${a.cardId}-${a.key}`).join(' '),assetValue:Math.round((p.assets||[]).reduce((t,a)=>t+(a.value||0),0)*100)/100,
         cash:p.cash,debt:totalDebt(p),netWorth:netWorth(p),progress:goalProgress(s,p),bankrupt:p.bankrupt?1:0,win:Math.round(share*10000)/10000,rounds:s.round,reason:s.winReason});
     });
   }

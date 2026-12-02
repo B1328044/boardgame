@@ -279,7 +279,7 @@ function gameScreen(){
   // 新動態提到的玩家，在右側進度列短暫亮起。
   const f=freshStyle(),newText=f.on?g.log.slice(0,fresh.count).join(' '):'';
   const players=g.players.map(p=>{const ping=newText&&newText.includes(p.name);
-    const tags=[p.destiny?`<span class="pub-tag" title="${h(p.destiny.name)}：${h(p.destiny.desc)}">${p.destiny.icon} ${h(p.destiny.name)}</span>`:'',p.car?'<span class="pub-tag">🚗 有車</span>':'',p.house?'<span class="pub-tag">🏠 有房</span>':'',p.training?`<span class="pub-tag">📚 受訓：${h(p.training.name)}</span>`:'',...p.publicDebts.map(d=>`<span class="pub-tag debt">${h(d.name)} ${m(d.balance)}</span>`)].filter(Boolean).join('');
+    const tags=[p.destiny?`<span class="pub-tag" title="${h(p.destiny.name)}：${h(p.destiny.desc)}">${p.destiny.icon} ${h(p.destiny.name)}</span>`:'',p.car?'<span class="pub-tag">🚗 有車</span>':'',p.house?'<span class="pub-tag">🏠 有房</span>':'',p.training?`<span class="pub-tag">📚 受訓：${h(p.training.name)}</span>`:'',...p.publicDebts.map(d=>`<span class="pub-tag debt">${h(d.name)} ${m(d.balance)}</span>`),...(p.assets||[]).map(a=>`<span class="pub-tag asset">${a.icon} ${h(a.name)}</span>`)].filter(Boolean).join('');
     return `<div class="pub-player ${p.id===g.currentId?'current':''} ${p.bankrupt?'bankrupt':''} ${ping?'ping':''}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}"><span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · ${whereText(p)}${p.bankrupt?' · 已破產':p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}</small>${tags?`<span class="pub-tags">${tags}</span>`:''}<i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`}).join('');
   const e=g.economy,econPing=f.on&&/季結算|市場事件/.test(newText);
   return `<div class="host-stage">
@@ -298,9 +298,9 @@ function gameScreen(){
 }
 function cardCard(g,cur){
   const c=g.card,thinking=g.phase==='choice',key=c.seq?`seq-${c.seq}`:`${g.round}-${g.turnIndex}-${c.id}`,fresh=key!==shownCardKey;shownCardKey=key;
-  const scope=c.isJob?'job':c.type,label=c.isJob?'工作卡':TYPE_LABEL[c.type];
+  const scope=c.isJob?'job':c.isAsset?'asset':c.type,label=c.isJob?'工作卡':c.isAsset?'資產卡':TYPE_LABEL[c.type];
   // 只有新卡第一次出現時才播翻牌動畫，避免每次更新都重播。
-  return `<div class="card-scene ${fresh?'card-reveal':''} scope-${scope}"><p class="card-hint">${label} · ${c.id}${c.note?` · ${h(c.note)}`:''}</p><div class="revealed-card"><span class="revealed-symbol">${c.isJob?c.icon:TYPE_ICON[c.type]}</span><h3>${h(c.name)}</h3><p class="revealed-desc">${h(c.desc)}</p>${c.isJob?`<p class="revealed-desc">每季薪水 ${m(c.salary)} · 條件：${h(c.cond)}</p>`:''}${g.phase==='respond'?`<p class="result-line">${h(respondWait(g.respond))}</p>`:thinking?`<p class="result-line">${h(cur.name)} 正在考慮…</p>`:g.result?.text?`${g.result.option?`<p class="revealed-desc">選擇「${h(g.result.option)}」</p>`:''}<p class="result-line">${h(g.result.text)}</p>`:''}</div></div>`;
+  return `<div class="card-scene ${fresh?'card-reveal':''} scope-${scope}"><p class="card-hint">${label} · ${c.id}${c.note?` · ${h(c.note)}`:''}</p><div class="revealed-card"><span class="revealed-symbol">${c.isJob||c.isAsset?c.icon:TYPE_ICON[c.type]}</span><h3>${h(c.name)}</h3><p class="revealed-desc">${h(c.desc)}</p>${c.isJob?`<p class="revealed-desc">每季薪水 ${m(c.salary)} · 條件：${h(c.cond)}</p>`:''}${g.phase==='respond'?`<p class="result-line">${h(respondWait(g.respond))}</p>`:thinking?`<p class="result-line">${h(cur.name)} 正在考慮…</p>`:g.result?.text?`${g.result.option?`<p class="revealed-desc">選擇「${h(g.result.option)}」</p>`:''}<p class="result-line">${h(g.result.text)}</p>`:''}</div></div>`;
 }
 function winnerCard(g){
   const winners=g.players.filter(p=>g.winnerIds.includes(p.id));

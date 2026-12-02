@@ -3,7 +3,7 @@
 // 中：想照最佳策略走，但估算有誤差、常常失誤
 // 高：幾乎不失誤地執行最佳策略
 import {ABROAD_CARDS,INSURANCE,INTERACT} from './data.js';
-import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val} from './engine.js';
+import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue} from './engine.js';
 
 export const BOT_LEVELS={
   low:{label:'低',desc:'幾乎隨機，或只偏好一種選擇'},
@@ -46,7 +46,34 @@ export function outcomeValue(s,p,o,stake){
   if(o.investment){const i=o.investment;x+=i.maturity?(i.payout+i.income*i.maturity):(i.income*left+i.value*.5)}
   if(o.insurance)x+=left*.2;
   if(o.delayedCash)x+=o.delayedCash.amount;
+  if(o.asset)x+=assetPlanValue(s,p,o.asset);
   return x;
+}
+// 資產卡方案的價值（含拿回的帳面價值；optionEV 會再扣掉本金）。
+const fatigueCost=(pay,f)=>f?pay*.15*f/30:0;
+export function assetPlanValue(s,p,{cardId,key}){
+  const plan=assetPlan(cardId,key),f=assetFactor(s,cardId),left=horizon(s),w=incomeWeight(p),x=plan.expand;
+  const expandV=x?.6*Math.max(0,x.add*f*(left-x.after-1)-x.cost*.5):0;
+  if(plan.type==='job'){
+    const nj=jobById(`${cardId}-${key}`),cur=jobOf(p),pay=nj.salary*p.salaryFactor*f;
+    const curNet=jobNet(p,cur)*(cur.asset?assetFactor(s,cur.asset):1);
+    const newNet=pay-nj.living-fatigueCost(pay,nj.fatigue);
+    return (newNet-curNet)*left*w+expandV+(nj.flightCut||0)*left*.3;
+  }
+  if(plan.type==='shop')return plan.income*f*left*w-fatigueCost(baseSalary(p),plan.fatigue)*left+plan.stake*f*.9+expandV;
+  if(plan.type==='share')return plan.income*f*left*w+plan.stake*f+(plan.flightCut||0)*left*.3;
+  if(plan.type==='rent')return plan.income*f*(1-plan.vacancy)*left*w+plan.stake;
+  if(plan.type==='angel'){
+    if(left<=plan.after)return plan.stake;
+    const run=(5-plan.fail)/6;
+    return run*(plan.stake*f+plan.stake*plan.keep*f*(left-plan.after))+plan.stake*plan.winX/6;
+  }
+  if(plan.type==='etf'){
+    if(computeQuarter(s,p).net<plan.amount+1)return -1e6;   // 每季扣款會讓現金流變負，不參加
+    return plan.stake*(1+plan.drift)**left+plan.amount*plan.drift*left*left/2;
+  }
+  if(plan.type==='flat')return plan.amount*Math.min(left,plan.rounds)*w;
+  return 0;
 }
 // 合作的期望值（對自己）：答應機率 × [順利 × 收入加成 − 鬧翻 × 收入減少]。
 function allianceValue(s,p,acceptP=.75){
@@ -195,6 +222,30 @@ export function botManageStep(s,p,memo,rng=Math.random,{carPolicy='auto'}={}){
     memo.car=true;
     const mode=carMode(s,p,bot,buffer,rng,carPolicy);
     if(mode)return {type:'car',mode};
+  }
+  const assets=p.assets??[];
+  // 現金流撐不住：先賣掉 ETF 停止扣款，還不夠再賣掉價值最高的資產。
+  if(!memo.sold){
+    const net=computeQuarter(s,p).net;
+    if(p.cash+net<0){
+      memo.sold=true;
+      const etf=assets.find(a=>a.type==='etf');
+      const pickA=etf??[...assets].filter(a=>a.type!=='job'&&!(a.type==='angel'&&a.opened!=='run')).sort((a,b)=>assetValue(s,b)-assetValue(s,a))[0];
+      if(pickA)return {type:'sell',assetId:pickA.id};
+    }
+  }
+  for(const a of assets){
+    if(memo.expand?.includes(a.id))continue;
+    const info=expandInfo(s,p,a);if(!info||info.reason)continue;
+    (memo.expand??=[]).push(a.id);
+    let wants;
+    if(bot.level==='low')wants=bot.style==='gambler'||bot.style==='random'&&rng()<.5;
+    else {
+      const left=horizon(s),f=assetFactor(s,a.cardId);
+      wants=p.cash-info.cost>=buffer*2&&info.add*f*left>info.cost*.8;
+      if(bot.level==='mid'&&rng()<MID.forgetBuy)wants=false;
+    }
+    if(wants)return {type:'expand',assetId:a.id};
   }
   return null;
 }

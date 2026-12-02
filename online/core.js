@@ -220,6 +220,51 @@ const INTERACT={
   lawsuit:{win:.7,pct:15}   // 背叛：被背叛方 70% 勝訴，賠償＝合作剩餘季數 × 15% × 被背叛方平均薪資，案子也要還回來
 };
 
+/* ---------- 資產卡（投資類機會卡，混在機會牌堆中） ---------- */
+// 行情：直接用市場卡改動後的景氣成長率，行情係數＝clamp(1 + sens ×（成長率 − 2）, 0.3, 1.8)。
+// plans：抽到時可以選的方案（另外都有「不要」）。每種 type 的意思：
+//   job   當老闆／換成這份工作（只有 A 工作卡版），收入＝薪資 × 行情；expand：滿 after 季後每季可擲骰 ≥ dice 擴張（現金夠 cost 才能擲，成功才付；收入 +add，最多 max 次）
+//   shop  自己的店但不用顧，保留原本工作；income 為每季收入；也可以擴張
+//   share 出資入股，每季分紅 income × 行情；flightCut：其他玩家每次搭機出國時抽成
+//   rent  收租，每季租金 income × 行情；vacancy 為每季空租機率；house：帳面價值跟著房價走
+//   angel 天使投資，滿 after 季後開獎：擲骰 ≤ fail 倒閉、= 6 被併購拿回 winX 倍、其餘繼續經營（每季 keep × 本金 × 行情）
+//   etf   定期定額，每季自動扣 amount，價值跟著股價指數漲跌，每季另有 drift 的長期報酬（遊戲的股價指數會回到 100 附近）
+//   flat  一次付清，未來 rounds 季每季固定 amount
+// 帳面價值計入淨資產；理財階段可以出售（拿回帳面價值）。L06「投資標的被掏空」會讓 share／rent／angel 歸零。
+const ASSET_CARDS=[
+  {id:'I01',name:'健康滷味',icon:'🍢',asset:true,sens:.04,desc:'巷口的健康滷味排隊排到轉角。你可以拜師學藝自己擺攤，也可以出資當合夥人。小吃生意不太受景氣影響。',plans:[
+    {key:'owner',type:'job',label:'拜師學藝，自己擺攤（3 萬）',stake:3,job:{name:'滷味攤攤主',tier:'free',salary:12,living:4.6},expand:{label:'開分店',after:5,dice:4,cost:15,add:5,max:2}},
+    {key:'partner',type:'share',label:'出資合夥（12 萬）',stake:12,income:1},
+    {key:'small',type:'share',label:'當小股東（3 萬）',stake:3,income:.2}]},
+  {id:'I02',name:'網拍賣家',icon:'📦',asset:true,sens:.08,desc:'網購越來越普及。你可以自己囤貨開賣場，也可以入股別人的團隊。電商跟著景氣起伏。',plans:[
+    {key:'owner',type:'job',label:'囤貨自己開賣場（5 萬）',stake:5,job:{name:'網拍賣家',tier:'free',salary:11,living:4.4},expand:{label:'做自有品牌',after:4,dice:5,cost:10,add:8,max:1}},
+    {key:'partner',type:'share',label:'入股網拍團隊（10 萬）',stake:10,income:.9},
+    {key:'small',type:'flat',label:'幫忙代銷（1 萬）',stake:1,amount:.35,rounds:4}]},
+  {id:'I03',name:'小套房收租',icon:'🏢',asset:true,sens:.03,desc:'車站旁的小套房要賣。當房東每季收租，房子還會跟著房價增值；但偶爾會遇到奧客或空租。',plans:[
+    {key:'partner',type:'rent',label:'付頭期買下來收租（30 萬）',stake:30,income:2.4,vacancy:.1,house:true},
+    {key:'small',type:'rent',label:'當二房東轉租（2 萬）',stake:2,income:.2,vacancy:.1}]},
+  {id:'I04',name:'便利商店加盟',icon:'🏪',asset:true,sens:.02,jobsOnly:true,desc:'連鎖便利商店招募加盟主。收入最穩，但 24 小時營業很累人；沒有資金的話，也可以先去上大夜班。',plans:[
+    {key:'owner',type:'job',label:'付加盟金當店長（20 萬）',stake:20,job:{name:'加盟店長',tier:'office',salary:18,living:6,fatigue:10}},
+    {key:'small',type:'job',label:'去上大夜班（免費）',stake:0,job:{name:'超商大夜班店員',tier:'low',salary:10,living:4.4,fatigue:5}}]},
+  {id:'I05',name:'海島民宿',icon:'🏕️',asset:true,sens:.10,desc:'離島觀光正夯。開民宿或入股，都能從旅客身上賺錢：每次有其他玩家搭飛機出國，你就能抽成。觀光最怕景氣不好。',plans:[
+    {key:'owner',type:'job',label:'自己開民宿（8 萬）',stake:8,job:{name:'民宿老闆',tier:'free',salary:10,living:4.6,flightCut:1},expand:{label:'加蓋客房',after:5,dice:4,cost:12,add:6,max:1}},
+    {key:'partner',type:'share',label:'出資入股（10 萬）',stake:10,income:1,flightCut:.5},
+    {key:'small',type:'share',label:'小額入股（2 萬）',stake:2,income:.2}]},
+  {id:'I06',name:'天使投資新創',icon:'💡',asset:true,sens:.12,desc:'學長的新創公司在找天使投資人。投資後 4 季開獎：可能倒閉，也可能被大公司併購。開獎前不能賣，也沒有收入。',plans:[
+    {key:'partner',type:'angel',label:'天使投資（10 萬）',stake:10,after:4,fail:2,winX:5,keep:.06},
+    {key:'small',type:'angel',label:'參加群眾募資（2 萬）',stake:2,after:4,fail:2,winX:3,keep:.06}]},
+  {id:'I07',name:'ETF 定期定額',icon:'📈',asset:true,sens:0,desc:'理專推薦你定期定額買 ETF：每季自動扣款，價值跟著股價指數漲跌，長期每季約 1.5% 報酬。隨時可以賣掉停扣。',plans:[
+    {key:'partner',type:'etf',label:'每季扣 2 萬（現在先扣第一筆）',stake:2,amount:2,drift:.015},
+    {key:'small',type:'etf',label:'每季扣 0.5 萬（現在先扣第一筆）',stake:.5,amount:.5,drift:.015}]},
+  {id:'I08',name:'自助洗衣店',icon:'🧺',asset:true,sens:.02,desc:'社區的自助洗衣店要頂讓。不用顧店，可以保留原本的工作，每季穩穩收錢，只是偶爾要去修機器。',plans:[
+    {key:'owner',type:'shop',label:'頂下整間店（15 萬）',stake:15,income:2.4,fatigue:5,expand:{label:'開第二家',after:6,dice:3,cost:15,add:2.4,max:1}},
+    {key:'partner',type:'share',label:'出資合夥（15 萬）',stake:15,income:1.1},
+    {key:'small',type:'share',label:'合買一台機器（3 萬）',stake:3,income:.25}]}
+];
+// 資產卡的工作方案，給 jobById 查詢（id：卡號-方案，例如 I01-owner）。
+const ASSET_JOBS=ASSET_CARDS.flatMap(c=>c.plans.filter(x=>x.type==='job').map(x=>({id:`${c.id}-${x.key}`,icon:c.icon,cond:{},asset:c.id,plan:x.key,
+  desc:`來自資產卡「${c.name}」：收入隨行情浮動。`,...x.job})));
+
 /* ---------- Loss：毀滅性打擊 ---------- */
 // insured：有保險時的實際損失比例（理賠八成 → 0.2）。
 const LOSS_CARDS=[
@@ -290,13 +335,14 @@ const clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
 const round2=n=>Math.round((n+Number.EPSILON)*100)/100;
 const tierById=id=>TIERS.find(r=>r.id===id);
 const roleById=id=>ROLES.find(r=>r.id===id);
-const jobById=id=>id?JOBS.find(j=>j.id===id):BASE_JOB;
+const jobById=id=>id?JOBS.find(j=>j.id===id)??ASSET_JOBS.find(j=>j.id===id):BASE_JOB;
 // 角色版沒有工作卡：把角色當成一份固定的「工作」，收入、生活費與階層都來自角色。
 const roleJob=r=>({id:`R-${r.id}`,name:r.title,icon:r.icon,tier:r.id,salary:r.salary,living:r.living,bonusMonths:r.bonusMonths,desc:r.story,role:true});
 const jobOf=p=>p.variant==='roles'?roleJob(roleById(p.roleId)):jobById(p.jobId);
 const destinyById=id=>DESTINIES.find(d=>d.id===id);
 const hasDestiny=(p,id)=>p.destinyId===id;
-const cardById=id=>[...FORTUNE_CARDS,...MARKET_EVENTS,...CHANCE_CARDS,...LOSS_CARDS,...JOBS,...ABROAD_CARDS].find(c=>c.id===id);
+const cardById=id=>[...FORTUNE_CARDS,...MARKET_EVENTS,...CHANCE_CARDS,...LOSS_CARDS,...JOBS,...ABROAD_CARDS,...ASSET_CARDS].find(c=>c.id===id);
+const isAssetCard=card=>!!card?.asset;
 const isJobCard=card=>!!card&&card.id.startsWith('J');
 // 階層相關數值：可以是數字，或 {low:..,office:..,exec:..,free:..,default:..}
 const val=(x,tier)=>x!==null&&typeof x==='object'&&!Array.isArray(x)?(x[tier]??x.default??0):x??0;
@@ -394,14 +440,14 @@ function newPlayer({bot,roleId},name,i,variant){
   const r=variant==='roles'?roleById(roleId):null;
   const debts=(r?r.debts:START.debts).map((d,k)=>({id:`${d.type}-${k}`,...d}));
   return {id:`player-${i+1}`,name,variant,bot:bot?{level:bot.level,...(bot.style?{style:bot.style}:{})}:null,color:i,destinyId:null,jobId:null,roleId:r?r.id:BASE_JOB.tier,
-    track:'main',position:0,cash:r?r.cash:START.cash,debts,initialDebt:debts.reduce((s,d)=>s+d.balance,0),salaryFactor:1,fatigue:0,overtime:0,insured:false,investments:[],effects:[],flatIncomes:[],pendingSalary:[],delayedCash:[],
+    track:'main',position:0,cash:r?r.cash:START.cash,debts,initialDebt:debts.reduce((s,d)=>s+d.balance,0),salaryFactor:1,fatigue:0,overtime:0,insured:false,investments:[],assets:[],effects:[],flatIncomes:[],pendingSalary:[],delayedCash:[],
     unemployedRounds:0,waitTurns:0,waitReason:null,training:null,streak:0,bestStreak:0,feuds:[],stealImmuneUntil:0,lastIncome:null,lastNet:null,lastBreakdown:null,
     owns:{car:false,house:false},carValue:0,useHighway:true,bankrupt:false,history:[],stats:{flights:0,homePasses:0,jobs:[]}};
 }
 
 /* ---------- 計算工具 ---------- */
 const totalDebt=p=>round2(p.debts.reduce((s,d)=>s+d.balance,0));
-const netWorth=p=>round2(p.cash+p.investments.reduce((s,x)=>s+(x.value||0),0)+(p.carValue||0)-totalDebt(p));
+const netWorth=p=>round2(p.cash+p.investments.reduce((s,x)=>s+(x.value||0),0)+(p.assets??[]).reduce((s,x)=>s+(x.value||0),0)+(p.carValue||0)-totalDebt(p));
 function debtRate(state,d){
   if(d.type==='mortgage'&&d.variable)return round2(state.economy.rate+.6);
   if(d.type==='credit')return round2(state.economy.rate+CREDIT.spread);
@@ -423,12 +469,126 @@ function addFatigue(p,n){p.fatigue=clamp(p.fatigue+(n>0&&hasDestiny(p,'D04')?n/2
 // 等待回合：「學習天才」少等一回合。回傳實際等待回合數。
 function addWait(p,n,reason){const w=Math.max(0,n-(hasDestiny(p,'D02')?1:0));if(w>0){p.waitTurns+=w;p.waitReason=reason}return w}
 
+/* ---------- 資產卡 ---------- */
+// 行情係數：市場卡改動後的景氣成長率越高越好賺；敏感度 sens 越高，起伏越大。
+function assetFactor(state,card){
+  if(typeof card==='string')card=cardById(card);
+  return round2(clamp(1+(card?.sens||0)*(state.economy.growth-ECONOMY.growth),.3,1.8));
+}
+// B 角色版沒有老闆選項（當老闆、頂店）與工作方案。
+const planAvailable=(variant,plan)=>variant==='jobs'||(plan.key!=='owner'&&plan.type!=='job');
+const assetPlan=(cardId,key)=>cardById(cardId)?.plans?.find(x=>x.key===key)??null;
+const playerAssets=p=>p.assets??(p.assets=[]);
+// 老闆的事業（type job）：同一時間只會有一個，就是目前的工作。
+const ownedBusiness=p=>(p.assets??[]).find(a=>a.type==='job')||null;
+// 每季收入（不含當老闆的薪資，那部分在薪資裡算）。
+function assetIncome(state,a){
+  const f=assetFactor(state,a.cardId),plan=assetPlan(a.cardId,a.key),add=(plan?.expand?.add||0)*(a.level||0);
+  if(a.type==='share')return round2(a.income*f);
+  if(a.type==='shop')return round2((a.income+add)*f);
+  if(a.type==='rent')return a.vacantRound===state.round?0:round2(a.income*f);
+  if(a.type==='angel')return a.opened==='run'?round2(a.cost*plan.keep*f):0;
+  return 0;
+}
+// 帳面價值（計入淨資產；出售時拿回這個金額）。
+function assetValue(state,a){
+  const f=assetFactor(state,a.cardId);
+  if(a.type==='job')return round2((a.spent||0)*.5*f);
+  if(a.type==='shop')return round2((a.cost+(a.spent||0))*f);
+  if(a.type==='share')return round2(a.cost*f);
+  if(a.type==='rent')return a.houseAt?round2(a.cost*state.economy.housePrice/a.houseAt):a.cost;
+  if(a.type==='angel')return a.opened==='run'?round2(a.cost*f):a.cost;
+  if(a.type==='etf')return round2(a.units*a.nav);
+  return 0;
+}
+const refreshAssets=(state,p)=>{for(const a of playerAssets(p))a.value=assetValue(state,a)};
+// 擴張：滿 after 季後，每季可以擲一次骰子；現金夠擴張費用才能擲，擲成功才付錢。
+function expandInfo(state,p,a){
+  const plan=assetPlan(a.cardId,a.key),x=plan?.expand;
+  if(!x)return null;
+  const ready=a.since+x.after,info={...x,level:a.level||0,ready,reason:''};
+  if(info.level>=x.max)info.reason='已經擴張到上限';
+  else if(state.round<ready)info.reason=`第 ${ready} 季起才能${x.label}`;
+  else if(a.lastTry===state.round)info.reason='這一季已經擲過了';
+  else if(p.cash<x.cost)info.reason=`現金不足 ${money(x.cost)}`;
+  return info;
+}
+// 選項說明文字：卡牌圖鑑與選擇畫面共用。
+function assetPlanText(card,plan){
+  const x=plan.expand,ex=x?`滿 ${x.after} 季後每季可擲骰 ≥ ${x.dice}「${x.label}」（費用 ${x.cost} 萬，收入 +${x.add} 萬${x.max>1?`，最多 ${x.max} 次`:''}）。`:'';
+  if(plan.type==='job')return `成為「${plan.job.name}」：每季收入 ${plan.job.salary} 萬 × 行情、生活費 ${plan.job.living} 萬${plan.job.fatigue?`、每季疲勞 +${plan.job.fatigue}`:''}${plan.job.flightCut?`；其他玩家每次搭機出國抽成 ${plan.job.flightCut} 萬`:''}。${ex}`;
+  if(plan.type==='shop')return `保留原本的工作，每季收入 ${plan.income} 萬 × 行情${plan.fatigue?`、疲勞 +${plan.fatigue}`:''}。${ex}`;
+  if(plan.type==='share')return `每季分紅 ${plan.income} 萬 × 行情${plan.flightCut?`；其他玩家每次搭機出國抽成 ${plan.flightCut} 萬`:''}。隨時可以照行情賣回。`;
+  if(plan.type==='rent')return `每季租金 ${plan.income} 萬 × 行情，${Math.round(plan.vacancy*100)}% 機率空租沒有租金。${plan.house?'房子價值跟著房價漲跌。':''}`;
+  if(plan.type==='angel')return `${plan.after} 季後開獎：擲骰 1–${plan.fail} 倒閉歸零、${plan.fail+1}–5 繼續經營（每季 ${round2(plan.stake*plan.keep)} 萬 × 行情）、6 被併購拿回 ${plan.winX} 倍。開獎前不能賣。`;
+  if(plan.type==='etf')return `每季自動扣 ${plan.amount} 萬買進，價值跟著股價指數漲跌，長期每季約 +${plan.drift*100}%。隨時可以賣掉停扣。`;
+  if(plan.type==='flat')return `未來 ${plan.rounds} 季每季固定 +${plan.amount} 萬。`;
+  return '';
+}
+// 其他玩家搭機出國：民宿老闆與民宿股東抽成。
+function flightCuts(state,flyer){
+  for(const q of state.players.filter(x=>x!==flyer&&!x.bankrupt)){
+    const cut=round2(playerAssets(q).reduce((s,a)=>{const plan=assetPlan(a.cardId,a.key);return s+(a.type==='job'?plan?.job.flightCut||0:a.type==='share'?plan?.flightCut||0:0)},0));
+    if(cut>0){q.cash=round2(q.cash+cut);say(state,`${flyer.name}搭機出國，${q.name}的民宿抽成 ${money(cut)}。`)}
+  }
+}
+// 頂讓目前的老闆事業：拿回擴張費用的一半（× 行情）。換工作或出售時呼叫。
+function closeBusiness(state,p){
+  const b=ownedBusiness(p);if(!b)return 0;
+  const refund=assetValue(state,b);
+  p.cash=round2(p.cash+refund);p.assets=p.assets.filter(a=>a!==b);
+  if(refund>0)say(state,`${p.name}把「${cardById(b.cardId).name}」頂讓出去，拿回 ${money(refund)}。`);
+  return refund;
+}
+function addAsset(state,p,cardId,key){
+  const card=cardById(cardId),plan=assetPlan(cardId,key),r=state.round;
+  if(plan.type==='flat'){p.flatIncomes.push({amount:plan.amount,until:r+plan.rounds-1,label:`${card.name}·${plan.label.replace(/（.*$/,'')}`});return}
+  if(plan.type==='job'){setJob(state,p,`${cardId}-${key}`)}
+  const a={id:`as-${r}-${(p.stats.assetSeq=(p.stats.assetSeq||0)+1)}`,cardId,key,type:plan.type,cost:plan.stake,income:plan.income||0,since:r,level:0,spent:0,lastTry:null};
+  if(plan.type==='rent'&&plan.house)a.houseAt=state.economy.housePrice;
+  if(plan.type==='angel'){a.openAt=r+plan.after-1;a.opened=null}   // 第 openAt 季結算時開獎（滿 after 次季結算）
+  if(plan.type==='etf'){a.nav=1;a.units=plan.stake;a.amount=plan.amount}
+  a.value=assetValue(state,a);
+  playerAssets(p).push(a);(p.stats.assetCards??=[]).push(`${cardId}-${key}`);
+}
+function expandAsset(state,playerId,assetId,forced){
+  const p=requireManage(state,playerId),a=playerAssets(p).find(x=>x.id===assetId);
+  if(!a)throw Error('找不到這項資產。');
+  const info=expandInfo(state,p,a);
+  if(!info)throw Error('這項資產不能擴張。');
+  if(info.reason)throw Error(info.reason);
+  const roll=forced??d6(state),ok=roll>=info.dice,card=cardById(a.cardId);
+  a.lastTry=state.round;
+  if(ok){p.cash=round2(p.cash-info.cost);a.level=(a.level||0)+1;a.spent=round2((a.spent||0)+info.cost);a.value=assetValue(state,a)}
+  state.lastExpand={assetId,cardId:a.cardId,roll,need:info.dice,ok,label:info.label};
+  say(state,`${p.name}為「${card.name}」${info.label}，擲出 ${roll}（需 ≥ ${info.dice}）：${ok?`成功！付 ${money(info.cost)}，每季收入 +${money(info.add)}`:'沒成功，下一季再試'}。`);
+  checkGoal(state,p);
+  return state.lastExpand;
+}
+function sellAsset(state,playerId,assetId){
+  const p=requireManage(state,playerId),a=playerAssets(p).find(x=>x.id===assetId);
+  if(!a)throw Error('找不到這項資產。');
+  if(a.type==='angel'&&a.opened!=='run')throw Error('還沒開獎，不能賣。');
+  const card=cardById(a.cardId);
+  if(a.type==='job'){
+    closeBusiness(state,p);p.jobId=null;p.roleId=BASE_JOB.tier;
+    say(state,`${p.name}不再經營「${card.name}」，回到基本工作。`);
+  } else {
+    const value=assetValue(state,a);
+    p.cash=round2(p.cash+value);p.assets=p.assets.filter(x=>x!==a);
+    say(state,`${p.name}賣掉「${card.name}」，拿回 ${money(value)}。`);
+  }
+  checkGoal(state,p);
+}
+
 // 預估或實際計算一季收支。random=null 時浮動收入取期望值（供介面預覽）。
 function computeQuarter(state,p,{random=null}={}){
   const job=jobOf(p),tier=p.roleId,e=state.economy,round=state.round;
   const lines=[];
   let salary=baseSalary(p);
-  if(job.tier==='free'){
+  // 資產卡的老闆：收入＝（薪資＋擴張）× 行情，不走自由業的隨機浮動。
+  if(job.asset){const b=ownedBusiness(p),x=assetPlan(job.asset,job.plan)?.expand;salary=round2((job.salary+(b?.level||0)*(x?.add||0))*p.salaryFactor*assetFactor(state,job.asset))}
+  else if(job.tier==='free'){
     const [lo,span]=job.vol??[.35,1.3],u=random??.5;
     salary=round2(salary*(lo+span*u)*(1+.06*(e.growth-2)));
   }
@@ -440,7 +600,7 @@ function computeQuarter(state,p,{random=null}={}){
   if(p.unemployedRounds>0){
     earned=['low','office'].includes(tier)?round2(baseSalary(p)*.6):0;
     lines.push({label:tier==='free'?'案源斷炊':'失業中',amount:earned});
-  } else lines.push({label:job.tier==='free'?'接案收入':job.role?'薪資':`薪資·${job.name}`,amount:earned});
+  } else lines.push({label:job.asset?`經營·${job.name}`:job.tier==='free'?'接案收入':job.role?'薪資':`薪資·${job.name}`,amount:earned});
   if(job.bonusMonths&&round%4===0&&p.unemployedRounds===0){
     const bonus=round2(job.salary/3*job.bonusMonths*p.salaryFactor*clamp(1+.15*(e.growth-2),.3,1.8)*(1+marketPct(state,tier,'income')/100));
     earned+=bonus;lines.push({label:'年終獎金',amount:bonus});
@@ -450,6 +610,8 @@ function computeQuarter(state,p,{random=null}={}){
   for(const [label,amount] of flats){earned+=amount;lines.push({label,amount})}
   const dividends=round2(p.investments.filter(x=>x.income>0).reduce((s,x)=>s+x.income,0));
   if(dividends){earned+=dividends;lines.push({label:'投資分紅',amount:dividends})}
+  const assetGain=round2((p.assets??[]).reduce((s,a)=>s+assetIncome(state,a),0));
+  if(assetGain){earned+=assetGain;lines.push({label:'資產收益',amount:assetGain})}
   earned=round2(earned);
   const living=round2(job.living*e.priceLevel*(1+marketPct(state,tier,'living')/100)*(hasDestiny(p,'D06')?.9:1));
   lines.push({label:'生活費',amount:-living});
@@ -457,12 +619,14 @@ function computeQuarter(state,p,{random=null}={}){
   if(premium)lines.push({label:'保險費',amount:-premium});
   const contributions=round2(p.investments.filter(x=>x.income<0).reduce((s,x)=>s-x.income,0));
   if(contributions)lines.push({label:'互助會會款',amount:-contributions});
+  const etf=round2((p.assets??[]).filter(a=>a.type==='etf').reduce((s,a)=>s+a.amount,0));
+  if(etf)lines.push({label:'ETF 定期定額',amount:-etf});
   const debt=quarterlyPayments(state,p);
   if(debt)lines.push({label:'還款',amount:-debt});
   const savings=p.cash>0?round2(p.cash*Math.max(0,e.rate-.4)/400):0;
   if(savings)lines.push({label:'存款利息',amount:savings});
-  const net=round2(earned+savings-living-premium-contributions-debt);
-  return {earned,living,premium,contributions,debt,savings,net,lines};
+  const net=round2(earned+savings-living-premium-contributions-etf-debt);
+  return {earned,living,premium,contributions,etf,debt,savings,net,lines};
 }
 
 /* ---------- 擲骰與移動 ---------- */
@@ -522,8 +686,8 @@ function advanceQueue(state){
 const heldJobIds=state=>state.players.flatMap(p=>[p.jobId,p.training?.jobId]).filter(Boolean);
 // 機會牌堆：工作卡版混入還沒被人拿走的工作卡；角色版只有機會卡。
 function chanceDeck(state){
-  if(state.variant==='roles')return [...CHANCE_CARDS];
-  const held=new Set(heldJobIds(state));return [...CHANCE_CARDS,...JOBS.filter(j=>!held.has(j.id))];
+  if(state.variant==='roles')return [...CHANCE_CARDS,...ASSET_CARDS.filter(c=>!c.jobsOnly)];
+  const held=new Set(heldJobIds(state));return [...CHANCE_CARDS,...JOBS.filter(j=>!held.has(j.id)),...ASSET_CARDS];
 }
 const drawChanceCard=state=>{const deck=chanceDeck(state);return deck[Math.floor(nextRandom(state)*deck.length)]};
 function drawEvent(state,forcedId){
@@ -550,7 +714,7 @@ function drawEvent(state,forcedId){
     const card=keep(forced??drawChanceCard(state));
     state.lastDraw={type:'chance',cardId:card.id,note,seq:state.drawSeq};
     state.pendingChoice={kind:isJobCard(card)?'job':'chance',cardId:card.id,playerId:p.id};
-    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':'機會卡'}「${card.name}」。`);
+    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':isAssetCard(card)?'資產卡':'機會卡'}「${card.name}」。`);
     state.phase='choice';
     return state.lastDraw;
   } else if(type==='loss'){
@@ -590,7 +754,10 @@ function shareLoss(state,p,cashLost,notes){
 }
 function applyLoss(state,p,card){
   let lost=0,cashLost=0;const notes=[];
-  if(card.wipeInvestments&&p.investments.length){lost+=p.investments.reduce((s,x)=>s+(x.value||0),0);p.investments=[];notes.push('所有投資歸零')}
+  const wipeable=a=>['share','rent','angel'].includes(a.type);
+  if(card.wipeInvestments&&(p.investments.length||(p.assets??[]).some(wipeable))){
+    lost+=p.investments.reduce((s,x)=>s+(x.value||0),0)+p.assets.filter(wipeable).reduce((s,x)=>s+(x.value||0),0);
+    p.investments=[];p.assets=p.assets.filter(a=>!wipeable(a));notes.push('所有投資歸零')}
   else if(card.cost){let c=val(card.cost,p.roleId);if(card.insurable&&p.insured){c=round2(c*(1-INSURANCE.coverage));notes.push('保險理賠八成')}p.cash=round2(p.cash-c);lost+=c;cashLost+=c}
   if(card.cashPct&&p.cash>0){const c=round2(Math.min(card.cap??Infinity,p.cash*card.cashPct/100));p.cash=round2(p.cash-c);lost+=c;cashLost+=c}
   lost=round2(lost-shareLoss(state,p,round2(cashLost),notes));
@@ -759,6 +926,18 @@ function chanceOptions(state,p,card){
     if(p.jobId)opts.push({index:2,key:'redraw',label:'洗回牌堆，重抽一張',stake:0,affordable:true,outcomes:[],reason:''});
     return opts;
   }
+  if(isAssetCard(card)){
+    const f=assetFactor(state,card),list=[];
+    for(const plan of card.plans){
+      if(!planAvailable(state.variant,plan))continue;
+      const own=plan.type==='job'&&p.jobId===`${card.id}-${plan.key}`;
+      list.push({key:plan.key,kind:'asset',type:plan.type,label:plan.label,stake:plan.stake,reason:own?'你已經在做這份工作':'',
+        detail:`${assetPlanText(card,plan)}${card.sens?`目前行情 ×${f}。`:''}`,
+        outcomes:[{p:1,asset:{cardId:card.id,key:plan.key},text:plan.type==='job'?`成為「${plan.job.name}」。`:plan.type==='angel'?`投資完成，第 ${state.round+plan.after-1} 季結算時開獎。`:'投資完成。'}]});
+    }
+    list.push({key:'pass',kind:'asset',label:'不要',stake:0,reason:'',outcomes:[{p:1,text:'你沒有出手。'}]});
+    return list.map((o,index)=>({...o,index,affordable:!o.reason&&(o.stake<=0||p.cash>=o.stake)}));
+  }
   const list=[],S=INTERACT.steal,pc=state.pendingChoice;
   const declined=pc?.cardId===card.id?pc.declined??[]:[],invites=pc?.cardId===card.id?pc.invites??0:0;
   const others=state.players.filter(x=>x.id!==p.id&&!x.bankrupt);
@@ -780,6 +959,7 @@ function chanceOptions(state,p,card){
 function examTarget(p,job){return {need:job.cond.dice,bonus:hasDestiny(p,'D05')?1:0}}
 function setJob(state,p,jobId){
   const job=jobById(jobId);
+  closeBusiness(state,p);
   p.jobId=jobId;p.roleId=job.tier;p.stats.jobs.push(jobId);
   say(state,`${p.name}成為「${job.name}」，每季薪水 ${money(job.salary)}。`);
 }
@@ -792,7 +972,7 @@ function resolveChoice(state,playerId,index){
   if(!opt.affordable)throw Error(`現金不足，需要 ${money(opt.stake)}。`);
   let text='',cash=0;
   if(pc.kind==='airport'){
-    if(opt.key==='fly'){p.cash=round2(p.cash-opt.stake);p.track='abroad';p.position=0;p.stats.flights++;text=`${opt.stake?`付了 ${money(opt.stake)} 機票，`:''}飛到國外！之後在國外只用一個轉輪移動。`;cash=-opt.stake}
+    if(opt.key==='fly'){p.cash=round2(p.cash-opt.stake);p.track='abroad';p.position=0;p.stats.flights++;flightCuts(state,p);text=`${opt.stake?`付了 ${money(opt.stake)} 機票，`:''}飛到國外！之後在國外只用一個轉輪移動。`;cash=-opt.stake}
     else text='留在國內。';
     say(state,`${p.name}在機場：${text}`);
   } else if(pc.kind==='job'){
@@ -858,6 +1038,7 @@ function applyEffects(state,p,o,stake){
   if(o.unemployed)p.unemployedRounds+=o.unemployed;
   if(o.investment){const x=o.investment;p.investments.push({id:`inv-${r}-${p.investments.length}`,name:x.name,value:x.value||0,income:x.income||0,maturity:x.maturity?r+x.maturity:null,payout:x.payout??0,collapse:!!x.collapse})}
   if(o.insurance)p.insured=true;
+  if(o.asset)addAsset(state,p,o.asset.cardId,o.asset.key);
   if(o.skip)addWait(p,1,'休養');
   if(o.delayedCash)p.delayedCash.push({at:r+o.delayedCash.after,amount:o.delayedCash.amount});
 }
@@ -1004,6 +1185,8 @@ function settleRound(state){
   for(const p of state.players.filter(x=>!x.bankrupt)){
     for(const s of p.pendingSalary.filter(x=>x.at<=round))p.salaryFactor=round2(p.salaryFactor*(1+s.pct/100)*10000)/10000;
     p.pendingSalary=p.pendingSalary.filter(x=>x.at>round);
+    // 收租：每間各自擲空租。
+    for(const a of (p.assets??[]).filter(a=>a.type==='rent')){const plan=assetPlan(a.cardId,a.key);if(nextRandom(state)<plan.vacancy){a.vacantRound=round;say(state,`${p.name}的「${cardById(a.cardId).name}」這季遇到空租，沒有租金。`)}}
     const q=computeQuarter(state,p,{random:nextRandom(state)});
     // 還款：先算利息，再攤還本金。
     for(const d of p.debts){const {interest,pay}=debtDue(state,d);d.balance=round2(d.balance-(pay-interest))}
@@ -1016,6 +1199,7 @@ function settleRound(state){
     // 富爸爸：收入比上一季高就發零用錢。
     if(hasDestiny(p,'D01')&&p.lastIncome!==null&&q.earned>p.lastIncome+.001){const pocket=round2(Math.max(1,(q.earned-p.lastIncome)/2));extra+=pocket;say(state,`${p.name}收入增加，富爸爸發了 ${money(pocket)} 零用錢。`)}
     p.cash=round2(p.cash+q.net+extra);
+    settleAssets(state,p);
     if(p.unemployedRounds>0)p.unemployedRounds--;
     addFatigue(p,p.overtime===2?FATIGUE.overtime2:p.overtime===1?FATIGUE.overtime1:FATIGUE.none);
     if(jobOf(p).fatigue)addFatigue(p,jobOf(p).fatigue);
@@ -1035,6 +1219,12 @@ function settleRound(state){
     p.history.push({round,income:q.earned,net:p.lastNet,cash:p.cash,debt:totalDebt(p),netWorth:netWorth(p),progress:goalProgress(state,p)});
   }
   updateEconomy(state);
+  // 景氣更新後，ETF 跟著股價指數漲跌，所有資產重新估價。
+  const e2=state.economy;
+  for(const p of state.players.filter(x=>!x.bankrupt)){
+    for(const a of (p.assets??[]).filter(a=>a.type==='etf'))a.nav=round2(a.nav*(e2.prevStock?e2.stock/e2.prevStock:1)*(1+assetPlan(a.cardId,a.key).drift)*10000)/10000;
+    refreshAssets(state,p);
+  }
   const alive=state.players.filter(p=>!p.bankrupt);
   const reached=alive.filter(p=>goalReached(state,p));
   if(reached.length){const best=Math.max(...reached.map(p=>finalScore(state,p)));win(state,reached.filter(p=>finalScore(state,p)===best),'goal');say(state,`季結算後${reached.map(p=>p.name).join('、')}達成目標。`);return {round}}
@@ -1049,6 +1239,22 @@ function settleRound(state){
   state.round++;state.marketThisRound=null;
   state.marketActive=state.marketActive.filter(a=>state.round-a.startedRound<cardById(a.eventId).duration);
   return {round};
+}
+
+// 季結算時的資產處理：ETF 扣款買進、天使投資開獎、洗衣店修機器的疲勞。
+function settleAssets(state,p){
+  const round=state.round;
+  for(const a of [...(p.assets??[])]){
+    const plan=assetPlan(a.cardId,a.key),card=cardById(a.cardId);
+    if(a.type==='etf'){a.units=round2((a.units+a.amount/a.nav)*10000)/10000}
+    if(a.type==='shop'&&plan.fatigue)addFatigue(p,plan.fatigue);
+    if(a.type==='angel'&&!a.opened&&round>=a.openAt){
+      const roll=d6(state);
+      if(roll<=plan.fail){p.assets=p.assets.filter(x=>x!==a);say(state,`${p.name}投資的「${card.name}」開獎擲出 ${roll}：公司倒閉，${money(a.cost)} 歸零。`)}
+      else if(roll>=6){const got=round2(a.cost*plan.winX);p.cash=round2(p.cash+got);p.assets=p.assets.filter(x=>x!==a);say(state,`${p.name}投資的「${card.name}」開獎擲出 6：被大公司併購，拿回 ${money(got)}！`)}
+      else {a.opened='run';say(state,`${p.name}投資的「${card.name}」開獎擲出 ${roll}：公司繼續經營，之後每季有分紅。`)}
+    }
+  }
 }
 
 /* ---------- 景氣與 AI 央行 ---------- */
@@ -1136,7 +1342,34 @@ function outcomeValue(s,p,o,stake){
   if(o.investment){const i=o.investment;x+=i.maturity?(i.payout+i.income*i.maturity):(i.income*left+i.value*.5)}
   if(o.insurance)x+=left*.2;
   if(o.delayedCash)x+=o.delayedCash.amount;
+  if(o.asset)x+=assetPlanValue(s,p,o.asset);
   return x;
+}
+// 資產卡方案的價值（含拿回的帳面價值；optionEV 會再扣掉本金）。
+const fatigueCost=(pay,f)=>f?pay*.15*f/30:0;
+function assetPlanValue(s,p,{cardId,key}){
+  const plan=assetPlan(cardId,key),f=assetFactor(s,cardId),left=horizon(s),w=incomeWeight(p),x=plan.expand;
+  const expandV=x?.6*Math.max(0,x.add*f*(left-x.after-1)-x.cost*.5):0;
+  if(plan.type==='job'){
+    const nj=jobById(`${cardId}-${key}`),cur=jobOf(p),pay=nj.salary*p.salaryFactor*f;
+    const curNet=jobNet(p,cur)*(cur.asset?assetFactor(s,cur.asset):1);
+    const newNet=pay-nj.living-fatigueCost(pay,nj.fatigue);
+    return (newNet-curNet)*left*w+expandV+(nj.flightCut||0)*left*.3;
+  }
+  if(plan.type==='shop')return plan.income*f*left*w-fatigueCost(baseSalary(p),plan.fatigue)*left+plan.stake*f*.9+expandV;
+  if(plan.type==='share')return plan.income*f*left*w+plan.stake*f+(plan.flightCut||0)*left*.3;
+  if(plan.type==='rent')return plan.income*f*(1-plan.vacancy)*left*w+plan.stake;
+  if(plan.type==='angel'){
+    if(left<=plan.after)return plan.stake;
+    const run=(5-plan.fail)/6;
+    return run*(plan.stake*f+plan.stake*plan.keep*f*(left-plan.after))+plan.stake*plan.winX/6;
+  }
+  if(plan.type==='etf'){
+    if(computeQuarter(s,p).net<plan.amount+1)return -1e6;   // 每季扣款會讓現金流變負，不參加
+    return plan.stake*(1+plan.drift)**left+plan.amount*plan.drift*left*left/2;
+  }
+  if(plan.type==='flat')return plan.amount*Math.min(left,plan.rounds)*w;
+  return 0;
 }
 // 合作的期望值（對自己）：答應機率 × [順利 × 收入加成 − 鬧翻 × 收入減少]。
 function allianceValue(s,p,acceptP=.75){
@@ -1285,6 +1518,30 @@ function botManageStep(s,p,memo,rng=Math.random,{carPolicy='auto'}={}){
     memo.car=true;
     const mode=carMode(s,p,bot,buffer,rng,carPolicy);
     if(mode)return {type:'car',mode};
+  }
+  const assets=p.assets??[];
+  // 現金流撐不住：先賣掉 ETF 停止扣款，還不夠再賣掉價值最高的資產。
+  if(!memo.sold){
+    const net=computeQuarter(s,p).net;
+    if(p.cash+net<0){
+      memo.sold=true;
+      const etf=assets.find(a=>a.type==='etf');
+      const pickA=etf??[...assets].filter(a=>a.type!=='job'&&!(a.type==='angel'&&a.opened!=='run')).sort((a,b)=>assetValue(s,b)-assetValue(s,a))[0];
+      if(pickA)return {type:'sell',assetId:pickA.id};
+    }
+  }
+  for(const a of assets){
+    if(memo.expand?.includes(a.id))continue;
+    const info=expandInfo(s,p,a);if(!info||info.reason)continue;
+    (memo.expand??=[]).push(a.id);
+    let wants;
+    if(bot.level==='low')wants=bot.style==='gambler'||bot.style==='random'&&rng()<.5;
+    else {
+      const left=horizon(s),f=assetFactor(s,a.cardId);
+      wants=p.cash-info.cost>=buffer*2&&info.add*f*left>info.cost*.8;
+      if(bot.level==='mid'&&rng()<MID.forgetBuy)wants=false;
+    }
+    if(wants)return {type:'expand',assetId:a.id};
   }
   return null;
 }
@@ -1799,6 +2056,8 @@ class Room{
       case 'borrow':return borrow(g,p.id,n(action.amount));
       case 'car':return buyCar(g,p.id,action.mode==='loan'?'loan':'cash');
       case 'house':return buyHouse(g,p.id);
+      case 'expand':return expandAsset(g,p.id,String(action.assetId));
+      case 'sell':return sellAsset(g,p.id,String(action.assetId));
       case 'end':return endTurn(g);
       default:throw Error('未知的動作。');
     }
@@ -1830,6 +2089,8 @@ class Room{
       else if(step.type==='repay')repayDebt(g,q.id,step.debtId,step.amount);
       else if(step.type==='car')buyCar(g,q.id,step.mode);
       else if(step.type==='house')buyHouse(g,q.id);
+      else if(step.type==='expand')expandAsset(g,q.id,step.assetId);
+      else if(step.type==='sell')sellAsset(g,q.id,step.assetId);
       return true;
     }
     return false;
@@ -1868,9 +2129,10 @@ class Room{
           destiny:d?{id:d.id,icon:d.icon,name:d.name,desc:d.desc}:null,car:!!p.owns.car,house:!!p.owns.house,waitTurns:p.waitTurns,
           training:p.training?{name:jobById(p.training.jobId).name,need:p.training.need}:null,
           publicDebts:p.debts.filter(x=>x.public&&x.balance>0).map(x=>({name:x.name,balance:x.balance})),
+          assets:(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {id:c.id,icon:c.icon,name:c.name}}),
           isBot:!!p.bot,botLabel:p.bot?botLabel(p.bot):'',connected:this.seats[i]?.bot?true:!!this.seats[i]?.connected,progress:Math.round(goalProgress(g,p)*100)}}),
         destinyReveal:ld?{playerId:g.lastDestiny.playerId,seq:g.lastDestiny.seq,id:ld.id,icon:ld.icon,name:ld.name,desc:ld.desc}:null,
-        card:card?{type:g.lastDraw.type,id:card.id,name:card.name,desc:card.desc||'',note:g.lastDraw.note||'',seq:g.lastDraw.seq||0,isJob:isJobCard(card),icon:card.icon||'',
+        card:card?{type:g.lastDraw.type,id:card.id,name:card.name,desc:card.desc||'',note:g.lastDraw.note||'',seq:g.lastDraw.seq||0,isJob:isJobCard(card),isAsset:isAssetCard(card),icon:card.icon||'',
           ...(isJobCard(card)?{salary:card.salary,cond:jobConditionText(card)}:{})}:null,
         // 機會卡的選項與機率只給輪到的玩家；大螢幕只看到「正在考慮」與結果。
         choiceKind:g.phase==='choice'&&pc?pc.kind:null,
@@ -1894,10 +2156,11 @@ class Room{
     const now=g.round,ally=p.effects.find(x=>x.source==='C13'&&x.until>=now),d=p.destinyId?destinyById(p.destinyId):null;
     let choice=null;
     if(choosing){
-      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',odds:(o.outcomes||[]).map(x=>({p:x.p,text:x.text}))}));
+      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',detail:o.detail||'',odds:o.kind==='asset'?[]:(o.outcomes||[]).map(x=>({p:x.p,text:x.text}))}));
       choice=kind==='airport'?{kind,id:'airport',name:'機場',icon:'✈️',desc:`剛好停在機場，可以買機票出國（${ticketPrice(g,p)?`${ticketPrice(g,p)} 萬`:'免費'}）。國外只用一個轉輪移動，走到終點自動回國。`,notice:'',options:opts}
         :{kind,id:card.id,name:card.name,icon:card.icon||'',desc:card.desc||'',
           ...(kind==='job'?{salary:card.salary,living:card.living,cond:jobConditionText(card),current:job.name}:{}),
+          ...(isAssetCard(card)?{isAsset:true,market:card.sens?`目前行情 ×${assetFactor(g,card)}（成長率 ${g.economy.growth}%）`:`股價指數 ${g.economy.stock}`,current:job.name}:{}),
           notice:pc.declined?.length?g.lastResult?.text||'':'',options:opts};
     }
     const exam=isMyTurn&&g.phase==='exam'&&p.training?(()=>{const j=jobById(p.training.jobId),t=examTarget(p,j);return {name:j.name,need:t.need,bonus:t.bonus}})():null;
@@ -1911,6 +2174,10 @@ class Room{
         training:p.training?{name:jobById(p.training.jobId).name,need:p.training.need}:null,
         salaryFactor:p.salaryFactor,streak:p.streak,bestStreak:p.bestStreak,lastIncome:p.lastIncome,lastNet:p.lastNet,lastBreakdown:p.lastBreakdown,
         investments:p.investments.map(x=>({name:x.name,income:x.income,maturity:x.maturity})),
+        assets:(p.assets??[]).map(a=>{const c=cardById(a.cardId),plan=assetPlan(a.cardId,a.key),x=expandInfo(g,p,a);
+          return {id:a.id,icon:c.icon,name:c.name,plan:plan.label.replace(/（.*$/,''),type:a.type,value:assetValue(g,a),income:a.type==='job'?null:assetIncome(g,a),amount:a.amount||0,
+            factor:c.sens?assetFactor(g,c):null,level:a.level||0,openAt:a.type==='angel'&&a.opened!=='run'?a.openAt:null,sellable:!(a.type==='angel'&&a.opened!=='run'),
+            expand:x&&x.level<x.max?{label:x.label,cost:x.cost,dice:x.dice,add:x.add,reason:x.reason}:null}}),
         alliance:ally?{until:ally.until,partner:g.players.find(x=>x.id===ally.partnerId)?.name||''}:null,
         penalties:p.effects.filter(x=>x.until>=now&&['C13-fallout','C13-decline'].includes(x.source)).map(x=>({text:x.source==='C13-fallout'?'合作鬧翻':'拒絕合作',income:x.income,until:x.until})),
         caseIn:round1(p.flatIncomes.filter(x=>x.until>=now&&x.label==='搶下的案子').reduce((s,x)=>s+x.amount,0)),

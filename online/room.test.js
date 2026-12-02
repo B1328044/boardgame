@@ -145,3 +145,23 @@ test('工作卡版：真人與 Bot 混合可以把整局打完',()=>{
     assert.equal(r.game.status,'finished');assert.ok(r.publicView().game.winReason);
   }
 });
+test('資產卡：手機看得到方案說明與行情，可以擴張與出售；大螢幕只看到桌上的資產卡',()=>{
+  const r=new Room('ASST',{variant:'jobs'});
+  const a=r.addHuman({name:'甲'});r.addBot({level:'high'});r.start();drawDestinies(r);
+  const g=r.game,p=g.players.find(x=>x.id===a.playerId);
+  g.turnIndex=g.players.indexOf(p);p.cash=80;g.queue=[{kind:'chance'}];g.phase='draw';
+  r.act(a.token,{type:'draw'});
+  if(g.pendingChoice?.cardId!=='I01'){g.phase='draw';g.queue=[{kind:'chance'}];drawCard(g,'I01')}
+  const c=r.privateView(a.token).choice;
+  assert.equal(c.isAsset,true);assert.match(c.market,/行情/);
+  assert.deepEqual(c.options.map(o=>o.key),['owner','partner','small','pass']);
+  assert.match(c.options[0].detail,/滷味攤攤主/);
+  r.act(a.token,{type:'choose',index:1});
+  const me=r.privateView(a.token).me;
+  assert.equal(me.assets.length,1);assert.equal(me.assets[0].sellable,true);
+  assert.deepEqual(r.publicView().game.players.find(x=>x.id===p.id).assets.map(x=>x.id),['I01']);
+  assert.equal(r.publicView().game.players.find(x=>x.id===p.id).cash,undefined,'大螢幕看不到現金');
+  g.phase='manage';
+  const before=p.cash;r.act(a.token,{type:'sell',assetId:me.assets[0].id});
+  assert.equal(p.cash,before+12);assert.equal(r.privateView(a.token).me.assets.length,0);
+});

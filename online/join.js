@@ -168,9 +168,9 @@ function turnCard(g){
   if(ph==='skip')return `<section class="phone-card turn"><p class="eyebrow">輪到你了</p><h2>🩹 這回合暫停</h2><p class="muted">${h(g.skipReason||'暫停')}：這回合無法移動，本季收支照常結算。${me.waitTurns?`之後還要再等 ${me.waitTurns} 回合。`:''}</p><button class="primary big" data-a="end" ${dis}>交給下一位 →</button></section>`;
   if(ph==='draw'){const t=tileTypeOf(g,cur),label=['fortune','market','chance','loss','abroad'].includes(t)?`停在${TYPE_LABEL[t]}格`:'經過家鄉的獎勵';return `<section class="phone-card turn"><p class="eyebrow">${h(label)}</p><h2>抽一張卡</h2><button class="primary big draw-btn" data-a="draw" ${dis}>${TYPE_ICON[t]||'?'} 點我抽卡</button></section>`}
   if(ph==='choice'){
-    const c=priv.choice,eyebrow=c.kind==='airport'?'✈️ 機場':c.kind==='job'?`工作卡 · ${c.id}`:`機會 · ${c.id}`;
-    const jobInfo=c.kind==='job'?`<p class="muted">每季薪水 ${m(c.salary)}、生活費 ${m(c.living)} · 條件：${h(c.cond)}<br>你目前的工作：${h(c.current)}</p>`:'';
-    return `<section class="phone-card turn"><p class="eyebrow">${eyebrow}</p><h2>${c.icon?`${c.icon} `:''}${h(c.name)}</h2>${c.notice?`<p class="result-line">${h(c.notice)}</p>`:''}<p>${h(c.desc)}</p>${jobInfo}<div class="choice-list">${c.options.map(o=>`<button class="choice-btn" data-a="choose" data-i="${o.index}" ${o.affordable&&!busy?'':'disabled'}><b>${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</b>${o.odds.length?`<small>${o.odds.map(x=>`${Math.round(x.p*100)}%：${h(x.text)}`).join('<br>')}</small>`:''}</button>`).join('')}</div></section>`;
+    const c=priv.choice,eyebrow=c.kind==='airport'?'✈️ 機場':c.kind==='job'?`工作卡 · ${c.id}`:c.isAsset?`資產卡 · ${c.id}`:`機會 · ${c.id}`;
+    const jobInfo=c.kind==='job'?`<p class="muted">每季薪水 ${m(c.salary)}、生活費 ${m(c.living)} · 條件：${h(c.cond)}<br>你目前的工作：${h(c.current)}</p>`:c.isAsset?`<p class="muted">${h(c.market)}${priv.variant==='roles'?'':` · 你目前的工作：${h(c.current)}`}</p>`:'';
+    return `<section class="phone-card turn"><p class="eyebrow">${eyebrow}</p><h2>${c.icon?`${c.icon} `:''}${h(c.name)}</h2>${c.notice?`<p class="result-line">${h(c.notice)}</p>`:''}<p>${h(c.desc)}</p>${jobInfo}<div class="choice-list">${c.options.map(o=>`<button class="choice-btn" data-a="choose" data-i="${o.index}" ${o.affordable&&!busy?'':'disabled'}><b>${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</b>${o.detail?`<small>${h(o.detail.replace(/目前行情 ×[\d.]+。$/,''))}</small>`:o.odds.length?`<small>${o.odds.map(x=>`${Math.round(x.p*100)}%：${h(x.text)}`).join('<br>')}</small>`:''}</button>`).join('')}</div></section>`;
   }
   if(ph==='respond')return `<section class="phone-card waiting"><p class="eyebrow">等待中</p><h2>${h(respondWait(g.respond))}</h2></section>`;
   // 理財階段
@@ -180,8 +180,19 @@ function turnCard(g){
     <div class="action-block"><h4>本季工作量</h4>${fatigueMeter(me,true)}<div class="seg-row fatigue-pick">${workOptions(me).map(o=>`<button data-a="overtime" data-v="${o.level}" class="${me.overtime===o.level?'on':''}" ${me.unemployedRounds||busy?'disabled':''}><b>${h(o.label)}</b><small>${!o.income?'收入不變':me.fatigue>=me.fatigueRules.burnout?'過勞中無加成':`收入 +${o.income}%`}</small><small>疲勞 ${o.fatigue>0?'+':'−'}${Math.abs(o.fatigue)}</small><small class="${o.after>=me.fatigueRules.burnout?'over':''}">季末 → ${o.after}${o.after>=me.fatigueRules.burnout?' ⚠':''}</small></button>`).join('')}</div>${me.unemployedRounds?'<p class="muted small">失業期間不能加班。</p>':''}</div>
     ${me.debts.length?`<div class="action-block"><h4>提前還款</h4><select id="repay-debt" class="action-select">${debtOpts}</select><div class="action-row"><input id="repay-amount" type="number" inputmode="decimal" min="0.1" step="0.1" value="${Math.max(0,Math.min(5,Math.floor(me.cash)))}"><button data-a="repay" ${dis}>還款</button></div></div>`:''}
     <div class="action-block"><h4>信用貸款 · 年息 ${pct(me.creditRate,2)}</h4><p class="muted">剩餘額度 ${m(me.creditRoom)}</p><div class="action-row"><input id="borrow-amount" type="number" inputmode="decimal" min="0.1" step="0.1" value="5"><button data-a="borrow" ${me.creditRoom>0&&!busy?'':'disabled'}>借款</button></div></div>
-    ${carBlock(me,dis)}${houseBlock(me)}
+    ${assetBlock(me,dis)}${carBlock(me,dis)}${houseBlock(me)}
     <button class="primary big" data-a="end" ${dis}>完成，交給下一位 →</button></section>`;
+}
+// 資產：收益與價值隨行情浮動；可以擲骰擴張或出售。
+function assetBlock(me,dis){
+  const list=me.assets||[];if(!list.length)return '';
+  const rows=list.map(a=>{
+    const what=a.type==='job'?`經營中${a.level?` · 已擴張 ${a.level} 次`:''}`:a.openAt?`第 ${a.openAt} 季結算時開獎`:a.type==='etf'?'價值跟著股價指數':`每季 +${m(a.income)}`;
+    const ex=a.expand?`<button data-a="expand" data-id="${a.id}" ${a.expand.reason||busy?'disabled':''}>🎲 ${h(a.expand.label)}（${a.expand.cost} 萬，≥ ${a.expand.dice}）${a.expand.reason?`<small>${h(a.expand.reason)}</small>`:''}</button>`:'';
+    const sell=a.sellable?`<button data-a="sell" data-id="${a.id}" ${dis}>${a.type==='job'?'頂讓':'出售'}（${m(a.value)}）</button>`:'';
+    return `<li><b>${a.icon} ${h(a.name)}</b><small>${h(a.plan)} · ${h(what)}${a.factor!==null?` · 行情 ×${a.factor}`:''}</small><div class="seg-row">${ex}${sell}</div></li>`;
+  }).join('');
+  return `<div class="action-block"><h4>💰 我的資產 · ${m(list.reduce((t,a)=>t+a.value,0))}</h4><ul class="asset-list">${rows}</ul></div>`;
 }
 // 買車：全額付清或頭期 20%＋車貸（車貸是明牌）。角色版的上班族全額買車就達成目標。
 function carBlock(me,dis){
@@ -250,6 +261,8 @@ document.addEventListener('click',async e=>{
   if(a==='exam')return act({type:'exam'});
   if(a==='car')return act({type:'car',mode:b.dataset.v});
   if(a==='house')return act({type:'house'});
+  if(a==='expand')return act({type:'expand',assetId:b.dataset.id});
+  if(a==='sell')return act({type:'sell',assetId:b.dataset.id});
   if(a==='highway')return act({type:'highway',on:b.checked});
   if(a==='choose')return act({type:'choose',index:Number(b.dataset.i)});
   if(a==='respond')return act({type:'respond',yes:b.dataset.v==='1'});

@@ -1,7 +1,7 @@
 // 連線版房間邏輯（不含網路）：座位、開局、動作驗證、Bot 自動操作，以及「每個人只看得到自己的資料」的視角過濾。
 // 伺服器是唯一執行遊戲引擎的地方；手機與大螢幕只送出動作、接收過濾後的畫面資料。
 import {ROLES,BOARD,HIGHWAY,ABROAD,ECON_TILES,FATIGUE,OVERTIME,GOAL} from '../personal/data.js';
-import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,economyRegime,tileAt,ticketPrice,jobConditionText,examTarget,respond,responder,respondOptions} from '../personal/engine.js';
+import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,economyRegime,tileAt,ticketPrice,jobConditionText,examTarget,respond,responder,respondOptions,expandAsset,sellAsset,isAssetCard,assetFactor,assetPlan,assetIncome,assetValue,expandInfo} from '../personal/engine.js';
 import {makeBot,botChoice,botRespond,botManageStep,botLabel,BOT_LEVELS} from '../personal/bot.js';
 
 const CODE_CHARS='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -101,6 +101,8 @@ export class Room{
       case 'borrow':return borrow(g,p.id,n(action.amount));
       case 'car':return buyCar(g,p.id,action.mode==='loan'?'loan':'cash');
       case 'house':return buyHouse(g,p.id);
+      case 'expand':return expandAsset(g,p.id,String(action.assetId));
+      case 'sell':return sellAsset(g,p.id,String(action.assetId));
       case 'end':return endTurn(g);
       default:throw Error('未知的動作。');
     }
@@ -132,6 +134,8 @@ export class Room{
       else if(step.type==='repay')repayDebt(g,q.id,step.debtId,step.amount);
       else if(step.type==='car')buyCar(g,q.id,step.mode);
       else if(step.type==='house')buyHouse(g,q.id);
+      else if(step.type==='expand')expandAsset(g,q.id,step.assetId);
+      else if(step.type==='sell')sellAsset(g,q.id,step.assetId);
       return true;
     }
     return false;
@@ -170,9 +174,10 @@ export class Room{
           destiny:d?{id:d.id,icon:d.icon,name:d.name,desc:d.desc}:null,car:!!p.owns.car,house:!!p.owns.house,waitTurns:p.waitTurns,
           training:p.training?{name:jobById(p.training.jobId).name,need:p.training.need}:null,
           publicDebts:p.debts.filter(x=>x.public&&x.balance>0).map(x=>({name:x.name,balance:x.balance})),
+          assets:(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {id:c.id,icon:c.icon,name:c.name}}),
           isBot:!!p.bot,botLabel:p.bot?botLabel(p.bot):'',connected:this.seats[i]?.bot?true:!!this.seats[i]?.connected,progress:Math.round(goalProgress(g,p)*100)}}),
         destinyReveal:ld?{playerId:g.lastDestiny.playerId,seq:g.lastDestiny.seq,id:ld.id,icon:ld.icon,name:ld.name,desc:ld.desc}:null,
-        card:card?{type:g.lastDraw.type,id:card.id,name:card.name,desc:card.desc||'',note:g.lastDraw.note||'',seq:g.lastDraw.seq||0,isJob:isJobCard(card),icon:card.icon||'',
+        card:card?{type:g.lastDraw.type,id:card.id,name:card.name,desc:card.desc||'',note:g.lastDraw.note||'',seq:g.lastDraw.seq||0,isJob:isJobCard(card),isAsset:isAssetCard(card),icon:card.icon||'',
           ...(isJobCard(card)?{salary:card.salary,cond:jobConditionText(card)}:{})}:null,
         // 機會卡的選項與機率只給輪到的玩家；大螢幕只看到「正在考慮」與結果。
         choiceKind:g.phase==='choice'&&pc?pc.kind:null,
@@ -196,10 +201,11 @@ export class Room{
     const now=g.round,ally=p.effects.find(x=>x.source==='C13'&&x.until>=now),d=p.destinyId?destinyById(p.destinyId):null;
     let choice=null;
     if(choosing){
-      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',odds:(o.outcomes||[]).map(x=>({p:x.p,text:x.text}))}));
+      const kind=pc.kind,opts=chanceOptions(g,p,card).map(o=>({index:o.index,key:o.key||'',label:o.label,stake:o.stake,affordable:o.affordable,reason:o.reason||'',detail:o.detail||'',odds:o.kind==='asset'?[]:(o.outcomes||[]).map(x=>({p:x.p,text:x.text}))}));
       choice=kind==='airport'?{kind,id:'airport',name:'機場',icon:'✈️',desc:`剛好停在機場，可以買機票出國（${ticketPrice(g,p)?`${ticketPrice(g,p)} 萬`:'免費'}）。國外只用一個轉輪移動，走到終點自動回國。`,notice:'',options:opts}
         :{kind,id:card.id,name:card.name,icon:card.icon||'',desc:card.desc||'',
           ...(kind==='job'?{salary:card.salary,living:card.living,cond:jobConditionText(card),current:job.name}:{}),
+          ...(isAssetCard(card)?{isAsset:true,market:card.sens?`目前行情 ×${assetFactor(g,card)}（成長率 ${g.economy.growth}%）`:`股價指數 ${g.economy.stock}`,current:job.name}:{}),
           notice:pc.declined?.length?g.lastResult?.text||'':'',options:opts};
     }
     const exam=isMyTurn&&g.phase==='exam'&&p.training?(()=>{const j=jobById(p.training.jobId),t=examTarget(p,j);return {name:j.name,need:t.need,bonus:t.bonus}})():null;
@@ -213,6 +219,10 @@ export class Room{
         training:p.training?{name:jobById(p.training.jobId).name,need:p.training.need}:null,
         salaryFactor:p.salaryFactor,streak:p.streak,bestStreak:p.bestStreak,lastIncome:p.lastIncome,lastNet:p.lastNet,lastBreakdown:p.lastBreakdown,
         investments:p.investments.map(x=>({name:x.name,income:x.income,maturity:x.maturity})),
+        assets:(p.assets??[]).map(a=>{const c=cardById(a.cardId),plan=assetPlan(a.cardId,a.key),x=expandInfo(g,p,a);
+          return {id:a.id,icon:c.icon,name:c.name,plan:plan.label.replace(/（.*$/,''),type:a.type,value:assetValue(g,a),income:a.type==='job'?null:assetIncome(g,a),amount:a.amount||0,
+            factor:c.sens?assetFactor(g,c):null,level:a.level||0,openAt:a.type==='angel'&&a.opened!=='run'?a.openAt:null,sellable:!(a.type==='angel'&&a.opened!=='run'),
+            expand:x&&x.level<x.max?{label:x.label,cost:x.cost,dice:x.dice,add:x.add,reason:x.reason}:null}}),
         alliance:ally?{until:ally.until,partner:g.players.find(x=>x.id===ally.partnerId)?.name||''}:null,
         penalties:p.effects.filter(x=>x.until>=now&&['C13-fallout','C13-decline'].includes(x.source)).map(x=>({text:x.source==='C13-fallout'?'合作鬧翻':'拒絕合作',income:x.income,until:x.until})),
         caseIn:round1(p.flatIncomes.filter(x=>x.until>=now&&x.label==='搶下的案子').reduce((s,x)=>s+x.amount,0)),
