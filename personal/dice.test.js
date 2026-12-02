@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {CHANCE_CARDS,diceOdds} from './data.js';
-import {createGame,drawEvent,resolveChoice,chanceOptions,cardById,endTurn,settleRound,computeQuarter} from './engine.js';
+import {createGame,drawEvent,resolveChoice,chanceOptions,cardById,endTurn,settleRound,computeQuarter,exportGame,importGame} from './engine.js';
 
 const game=()=>createGame({players:[{name:'P1'},{name:'P2'}],seed:9,dealDestinies:true});
 // 讓接下來的擲骰依序符合條件（每個條件是一次擲 dice 顆骰子的點數和）。
@@ -64,4 +64,13 @@ test('小套房：每季擲兩顆骰子，≤ 3 空租沒有租金',()=>{
   land(s,'C17');resolveChoice(s,p.id,0);
   forceDice(s,[r=>r<=3],2);settleRound(s);
   assert.ok(s.log.some(x=>/擲出 [23]，這季遇到空租/.test(x)));
+});
+test('舊存檔相容：投資類機會卡舊卡號 I01–I08 讀檔時自動換成 C15–C22',()=>{
+  const s=game(),p=s.players[0];p.cash=60;
+  land(s,'C15');resolveChoice(s,p.id,0);
+  const old=exportGame(s).replace(/"C(1[5-9]|2[0-2])(-[a-z]+)?"/g,(m,n,k)=>`"I0${Number(n)-14}${k||''}"`);
+  assert.match(old,/"I01-owner"/);
+  const t=importGame(old);
+  assert.equal(t.players[0].jobId,'C15-owner');assert.equal(t.players[0].assets[0].cardId,'C15');
+  assert.ok(computeQuarter(t,t.players[0]).earned>0);
 });
