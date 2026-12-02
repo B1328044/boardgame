@@ -298,7 +298,7 @@ function gameScreen(){
 }
 function cardCard(g,cur){
   const c=g.card,thinking=g.phase==='choice',key=c.seq?`seq-${c.seq}`:`${g.round}-${g.turnIndex}-${c.id}`,fresh=key!==shownCardKey;shownCardKey=key;
-  const scope=c.isJob?'job':c.isAsset?'asset':c.type,label=c.isJob?'工作卡':c.isAsset?'資產卡':TYPE_LABEL[c.type];
+  const scope=c.isJob?'job':c.type,label=c.isJob?'工作卡':TYPE_LABEL[c.type];
   // 只有新卡第一次出現時才播翻牌動畫，避免每次更新都重播。
   return `<div class="card-scene ${fresh?'card-reveal':''} scope-${scope}"><p class="card-hint">${label} · ${c.id}${c.note?` · ${h(c.note)}`:''}</p><div class="revealed-card"><span class="revealed-symbol">${c.isJob||c.isAsset?c.icon:TYPE_ICON[c.type]}</span><h3>${h(c.name)}</h3><p class="revealed-desc">${h(c.desc)}</p>${c.isJob?`<p class="revealed-desc">每季薪水 ${m(c.salary)} · 條件：${h(c.cond)}</p>`:''}${g.phase==='respond'?`<p class="result-line">${h(respondWait(g.respond))}</p>`:thinking?`<p class="result-line">${h(cur.name)} 正在考慮…</p>`:g.result?.text?`${g.result.option?`<p class="revealed-desc">選擇「${h(g.result.option)}」</p>`:''}<p class="result-line">${h(g.result.text)}</p>`:''}</div></div>`;
 }

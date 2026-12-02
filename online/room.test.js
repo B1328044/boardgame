@@ -151,7 +151,7 @@ test('資產卡：手機看得到方案說明與行情，可以擴張與出售�
   const g=r.game,p=g.players.find(x=>x.id===a.playerId);
   g.turnIndex=g.players.indexOf(p);p.cash=80;g.queue=[{kind:'chance'}];g.phase='draw';
   r.act(a.token,{type:'draw'});
-  if(g.pendingChoice?.cardId!=='I01'){g.phase='draw';g.queue=[{kind:'chance'}];drawCard(g,'I01')}
+  if(g.pendingChoice?.cardId!=='C15'){g.phase='draw';g.queue=[{kind:'chance'}];drawCard(g,'C15')}
   const c=r.privateView(a.token).choice;
   assert.equal(c.isAsset,true);assert.match(c.market,/行情/);
   assert.deepEqual(c.options.map(o=>o.key),['owner','partner','small','pass']);
@@ -159,7 +159,7 @@ test('資產卡：手機看得到方案說明與行情，可以擴張與出售�
   r.act(a.token,{type:'choose',index:1});
   const me=r.privateView(a.token).me;
   assert.equal(me.assets.length,1);assert.equal(me.assets[0].sellable,true);
-  assert.deepEqual(r.publicView().game.players.find(x=>x.id===p.id).assets.map(x=>x.id),['I01']);
+  assert.deepEqual(r.publicView().game.players.find(x=>x.id===p.id).assets.map(x=>x.id),['C15']);
   assert.equal(r.publicView().game.players.find(x=>x.id===p.id).cash,undefined,'大螢幕看不到現金');
   g.phase='manage';
   const before=p.cash;r.act(a.token,{type:'sell',assetId:me.assets[0].id});

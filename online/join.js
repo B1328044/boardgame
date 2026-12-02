@@ -168,7 +168,7 @@ function turnCard(g){
   if(ph==='skip')return `<section class="phone-card turn"><p class="eyebrow">輪到你了</p><h2>🩹 這回合暫停</h2><p class="muted">${h(g.skipReason||'暫停')}：這回合無法移動，本季收支照常結算。${me.waitTurns?`之後還要再等 ${me.waitTurns} 回合。`:''}</p><button class="primary big" data-a="end" ${dis}>交給下一位 →</button></section>`;
   if(ph==='draw'){const t=tileTypeOf(g,cur),label=['fortune','market','chance','loss','abroad'].includes(t)?`停在${TYPE_LABEL[t]}格`:'經過家鄉的獎勵';return `<section class="phone-card turn"><p class="eyebrow">${h(label)}</p><h2>抽一張卡</h2><button class="primary big draw-btn" data-a="draw" ${dis}>${TYPE_ICON[t]||'?'} 點我抽卡</button></section>`}
   if(ph==='choice'){
-    const c=priv.choice,eyebrow=c.kind==='airport'?'✈️ 機場':c.kind==='job'?`工作卡 · ${c.id}`:c.isAsset?`資產卡 · ${c.id}`:`機會 · ${c.id}`;
+    const c=priv.choice,eyebrow=c.kind==='airport'?'✈️ 機場':c.kind==='job'?`工作卡 · ${c.id}`:`機會 · ${c.id}`;
     const jobInfo=c.kind==='job'?`<p class="muted">每季薪水 ${m(c.salary)}、生活費 ${m(c.living)} · 條件：${h(c.cond)}<br>你目前的工作：${h(c.current)}</p>`:c.isAsset?`<p class="muted">${h(c.market)}${priv.variant==='roles'?'':` · 你目前的工作：${h(c.current)}`}</p>`:'';
     return `<section class="phone-card turn"><p class="eyebrow">${eyebrow}</p><h2>${c.icon?`${c.icon} `:''}${h(c.name)}</h2>${c.notice?`<p class="result-line">${h(c.notice)}</p>`:''}<p>${h(c.desc)}</p>${jobInfo}<div class="choice-list">${c.options.map(o=>`<button class="choice-btn" data-a="choose" data-i="${o.index}" ${o.affordable&&!busy?'':'disabled'}><b>${h(o.label)}${o.affordable?'':`（${h(o.reason||'現金不足')}）`}</b>${o.detail?`<small>${h(o.detail.replace(/目前行情 ×[\d.]+。$/,''))}</small>`:o.odds.length?`<small>${o.odds.map(x=>`${Math.round(x.p*100)}%：${h(x.text)}`).join('<br>')}</small>`:''}</button>`).join('')}</div></section>`;
   }
@@ -192,7 +192,7 @@ function assetBlock(me,dis){
     const sell=a.sellable?`<button data-a="sell" data-id="${a.id}" ${dis}>${a.type==='job'?'頂讓':'出售'}（${m(a.value)}）</button>`:'';
     return `<li><b>${a.icon} ${h(a.name)}</b><small>${h(a.plan)} · ${h(what)}${a.factor!==null?` · 行情 ×${a.factor}`:''}</small><div class="seg-row">${ex}${sell}</div></li>`;
   }).join('');
-  return `<div class="action-block"><h4>💰 我的資產 · ${m(list.reduce((t,a)=>t+a.value,0))}</h4><ul class="asset-list">${rows}</ul></div>`;
+  return `<div class="action-block"><h4>我的資產 · ${m(list.reduce((t,a)=>t+a.value,0))}</h4><ul class="asset-list">${rows}</ul></div>`;
 }
 // 買車：全額付清或頭期 20%＋車貸（車貸是明牌）。角色版的上班族全額買車就達成目標。
 function carBlock(me,dis){

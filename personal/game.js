@@ -220,7 +220,7 @@ const INTERACT={
   lawsuit:{win:.7,pct:15}   // 背叛：被背叛方 70% 勝訴，賠償＝合作剩餘季數 × 15% × 被背叛方平均薪資，案子也要還回來
 };
 
-/* ---------- 資產卡（投資類機會卡，混在機會牌堆中） ---------- */
+/* ---------- 投資類機會卡（C15–C22，和其他機會卡混在同一個牌堆） ---------- */
 // 行情：直接用市場卡改動後的景氣成長率，行情係數＝clamp(1 + sens ×（成長率 − 2）, 0.3, 1.8)。
 // plans：抽到時可以選的方案（另外都有「不要」）。每種 type 的意思：
 //   job   當老闆／換成這份工作（只有 A 工作卡版），收入＝薪資 × 行情；expand：滿 after 季後每季可擲骰 ≥ dice 擴張（現金夠 cost 才能擲，成功才付；收入 +add，最多 max 次）
@@ -232,38 +232,38 @@ const INTERACT={
 //   flat  一次付清，未來 rounds 季每季固定 amount
 // 帳面價值計入淨資產；理財階段可以出售（拿回帳面價值）。L06「投資標的被掏空」會讓 share／rent／angel 歸零。
 const ASSET_CARDS=[
-  {id:'I01',name:'健康滷味',icon:'🍢',asset:true,sens:.04,desc:'巷口的健康滷味排隊排到轉角。你可以拜師學藝自己擺攤，也可以出資當合夥人。小吃生意不太受景氣影響。',plans:[
+  {id:'C15',name:'健康滷味',icon:'🍢',asset:true,sens:.04,desc:'巷口的健康滷味排隊排到轉角。你可以拜師學藝自己擺攤，也可以出資當合夥人。小吃生意不太受景氣影響。',plans:[
     {key:'owner',type:'job',label:'拜師學藝，自己擺攤（3 萬）',stake:3,job:{name:'滷味攤攤主',tier:'free',salary:12,living:4.6},expand:{label:'開分店',after:5,dice:4,cost:15,add:5,max:2}},
     {key:'partner',type:'share',label:'出資合夥（12 萬）',stake:12,income:1},
     {key:'small',type:'share',label:'當小股東（3 萬）',stake:3,income:.2}]},
-  {id:'I02',name:'網拍賣家',icon:'📦',asset:true,sens:.08,desc:'網購越來越普及。你可以自己囤貨開賣場，也可以入股別人的團隊。電商跟著景氣起伏。',plans:[
+  {id:'C16',name:'網拍賣家',icon:'📦',asset:true,sens:.08,desc:'網購越來越普及。你可以自己囤貨開賣場，也可以入股別人的團隊。電商跟著景氣起伏。',plans:[
     {key:'owner',type:'job',label:'囤貨自己開賣場（5 萬）',stake:5,job:{name:'網拍賣家',tier:'free',salary:11,living:4.4},expand:{label:'做自有品牌',after:4,dice:5,cost:10,add:8,max:1}},
     {key:'partner',type:'share',label:'入股網拍團隊（10 萬）',stake:10,income:.9},
     {key:'small',type:'flat',label:'幫忙代銷（1 萬）',stake:1,amount:.35,rounds:4}]},
-  {id:'I03',name:'小套房收租',icon:'🏢',asset:true,sens:.03,desc:'車站旁的小套房要賣。當房東每季收租，房子還會跟著房價增值；但偶爾會遇到奧客或空租。',plans:[
+  {id:'C17',name:'小套房收租',icon:'🏢',asset:true,sens:.03,desc:'車站旁的小套房要賣。當房東每季收租，房子還會跟著房價增值；但偶爾會遇到奧客或空租。',plans:[
     {key:'partner',type:'rent',label:'付頭期買下來收租（30 萬）',stake:30,income:2.4,vacancy:.1,house:true},
     {key:'small',type:'rent',label:'當二房東轉租（2 萬）',stake:2,income:.2,vacancy:.1}]},
-  {id:'I04',name:'便利商店加盟',icon:'🏪',asset:true,sens:.02,jobsOnly:true,desc:'連鎖便利商店招募加盟主。收入最穩，但 24 小時營業很累人；沒有資金的話，也可以先去上大夜班。',plans:[
+  {id:'C18',name:'便利商店加盟',icon:'🏪',asset:true,sens:.02,jobsOnly:true,desc:'連鎖便利商店招募加盟主。收入最穩，但 24 小時營業很累人；沒有資金的話，也可以先去上大夜班。',plans:[
     {key:'owner',type:'job',label:'付加盟金當店長（20 萬）',stake:20,job:{name:'加盟店長',tier:'office',salary:18,living:6,fatigue:10}},
     {key:'small',type:'job',label:'去上大夜班（免費）',stake:0,job:{name:'超商大夜班店員',tier:'low',salary:10,living:4.4,fatigue:5}}]},
-  {id:'I05',name:'海島民宿',icon:'🏕️',asset:true,sens:.10,desc:'離島觀光正夯。開民宿或入股，都能從旅客身上賺錢：每次有其他玩家搭飛機出國，你就能抽成。觀光最怕景氣不好。',plans:[
+  {id:'C19',name:'海島民宿',icon:'🏕️',asset:true,sens:.10,desc:'離島觀光正夯。開民宿或入股，都能從旅客身上賺錢：每次有其他玩家搭飛機出國，你就能抽成。觀光最怕景氣不好。',plans:[
     {key:'owner',type:'job',label:'自己開民宿（8 萬）',stake:8,job:{name:'民宿老闆',tier:'free',salary:10,living:4.6,flightCut:1},expand:{label:'加蓋客房',after:5,dice:4,cost:12,add:6,max:1}},
     {key:'partner',type:'share',label:'出資入股（10 萬）',stake:10,income:1,flightCut:.5},
     {key:'small',type:'share',label:'小額入股（2 萬）',stake:2,income:.2}]},
-  {id:'I06',name:'天使投資新創',icon:'💡',asset:true,sens:.12,desc:'學長的新創公司在找天使投資人。投資後 4 季開獎：可能倒閉，也可能被大公司併購。開獎前不能賣，也沒有收入。',plans:[
+  {id:'C20',name:'天使投資新創',icon:'💡',asset:true,sens:.12,desc:'學長的新創公司在找天使投資人。投資後 4 季開獎：可能倒閉，也可能被大公司併購。開獎前不能賣，也沒有收入。',plans:[
     {key:'partner',type:'angel',label:'天使投資（10 萬）',stake:10,after:4,fail:2,winX:5,keep:.06},
     {key:'small',type:'angel',label:'參加群眾募資（2 萬）',stake:2,after:4,fail:2,winX:3,keep:.06}]},
-  {id:'I07',name:'ETF 定期定額',icon:'📈',asset:true,sens:0,desc:'理專推薦你定期定額買 ETF：每季自動扣款，價值跟著股價指數漲跌，長期每季約 1.5% 報酬。隨時可以賣掉停扣。',plans:[
+  {id:'C21',name:'ETF 定期定額',icon:'📈',asset:true,sens:0,desc:'理專推薦你定期定額買 ETF：每季自動扣款，價值跟著股價指數漲跌，長期每季約 1.5% 報酬。隨時可以賣掉停扣。',plans:[
     {key:'partner',type:'etf',label:'每季扣 2 萬（現在先扣第一筆）',stake:2,amount:2,drift:.015},
     {key:'small',type:'etf',label:'每季扣 0.5 萬（現在先扣第一筆）',stake:.5,amount:.5,drift:.015}]},
-  {id:'I08',name:'自助洗衣店',icon:'🧺',asset:true,sens:.02,desc:'社區的自助洗衣店要頂讓。不用顧店，可以保留原本的工作，每季穩穩收錢，只是偶爾要去修機器。',plans:[
+  {id:'C22',name:'自助洗衣店',icon:'🧺',asset:true,sens:.02,desc:'社區的自助洗衣店要頂讓。不用顧店，可以保留原本的工作，每季穩穩收錢，只是偶爾要去修機器。',plans:[
     {key:'owner',type:'shop',label:'頂下整間店（15 萬）',stake:15,income:2.4,fatigue:5,expand:{label:'開第二家',after:6,dice:3,cost:15,add:2.4,max:1}},
     {key:'partner',type:'share',label:'出資合夥（15 萬）',stake:15,income:1.1},
     {key:'small',type:'share',label:'合買一台機器（3 萬）',stake:3,income:.25}]}
 ];
-// 資產卡的工作方案，給 jobById 查詢（id：卡號-方案，例如 I01-owner）。
+// 投資類機會卡的工作方案，給 jobById 查詢（id：卡號-方案，例如 C15-owner）。
 const ASSET_JOBS=ASSET_CARDS.flatMap(c=>c.plans.filter(x=>x.type==='job').map(x=>({id:`${c.id}-${x.key}`,icon:c.icon,cond:{},asset:c.id,plan:x.key,
-  desc:`來自資產卡「${c.name}」：收入隨行情浮動。`,...x.job})));
+  desc:`來自機會卡「${c.name}」：收入隨行情浮動。`,...x.job})));
 
 /* ---------- Loss：毀滅性打擊 ---------- */
 // insured：有保險時的實際損失比例（理賠八成 → 0.2）。
@@ -469,7 +469,7 @@ function addFatigue(p,n){p.fatigue=clamp(p.fatigue+(n>0&&hasDestiny(p,'D04')?n/2
 // 等待回合：「學習天才」少等一回合。回傳實際等待回合數。
 function addWait(p,n,reason){const w=Math.max(0,n-(hasDestiny(p,'D02')?1:0));if(w>0){p.waitTurns+=w;p.waitReason=reason}return w}
 
-/* ---------- 資產卡 ---------- */
+/* ---------- 投資類機會卡（資產） ---------- */
 // 行情係數：市場卡改動後的景氣成長率越高越好賺；敏感度 sens 越高，起伏越大。
 function assetFactor(state,card){
   if(typeof card==='string')card=cardById(card);
@@ -586,7 +586,7 @@ function computeQuarter(state,p,{random=null}={}){
   const job=jobOf(p),tier=p.roleId,e=state.economy,round=state.round;
   const lines=[];
   let salary=baseSalary(p);
-  // 資產卡的老闆：收入＝（薪資＋擴張）× 行情，不走自由業的隨機浮動。
+  // 投資類機會卡的老闆：收入＝（薪資＋擴張）× 行情，不走自由業的隨機浮動。
   if(job.asset){const b=ownedBusiness(p),x=assetPlan(job.asset,job.plan)?.expand;salary=round2((job.salary+(b?.level||0)*(x?.add||0))*p.salaryFactor*assetFactor(state,job.asset))}
   else if(job.tier==='free'){
     const [lo,span]=job.vol??[.35,1.3],u=random??.5;
@@ -714,7 +714,7 @@ function drawEvent(state,forcedId){
     const card=keep(forced??drawChanceCard(state));
     state.lastDraw={type:'chance',cardId:card.id,note,seq:state.drawSeq};
     state.pendingChoice={kind:isJobCard(card)?'job':'chance',cardId:card.id,playerId:p.id};
-    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':isAssetCard(card)?'資產卡':'機會卡'}「${card.name}」。`);
+    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':'機會卡'}「${card.name}」。`);
     state.phase='choice';
     return state.lastDraw;
   } else if(type==='loss'){
@@ -1989,9 +1989,9 @@ const $=s=>document.querySelector(s),h=s=>String(s??'').replace(/[&<>"']/g,c=>({
 const fmt=n=>Number(n).toLocaleString('zh-TW',{maximumFractionDigits:Math.abs(n)<10?2:1});
 const m=n=>`${fmt(n)} 萬`,signed=n=>`${n>=0?'+':'−'}${fmt(Math.abs(n))} 萬`,pct=(n,d=1)=>`${Number(n).toFixed(d)}%`;
 const colors=['#0f9688','#5979b0','#ce9460','#aa6b91','#c55d5d','#7e9541','#348da5','#7a60ad'];
-const TYPE_LABEL={home:'家鄉',fortune:'好運',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',job:'工作',destiny:'天命',asset:'資產'};
+const TYPE_LABEL={home:'家鄉',fortune:'好運',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',job:'工作',destiny:'天命'};
 const typeLabel=TYPE_LABEL;
-const typeIcon={fortune:'✦',market:'◎',chance:'?',loss:'⚠',home:'⌂',airport:'✈',ramp:'⇢',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡',job:'💼',asset:'💰'};
+const typeIcon={fortune:'✦',market:'◎',chance:'?',loss:'⚠',home:'⌂',airport:'✈',ramp:'⇢',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡',job:'💼'};
 const tierName=id=>tierById(id)?.name||id;
 const storageKey=`life-board-v4-${VARIANT}`,viewKey=`life-board-view-v4-${VARIANT}`;
 const tabId=globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`;
@@ -2123,7 +2123,7 @@ function centerContent(){
     const {draw,card}=shown,t=draw.type,job=isJobCard(card),asset=isAssetCard(card);
     const body=t==='market'?`<p class="revealed-desc">${h(card.desc)}</p><div class="revealed-effects">${marketEffectText(card).map(x=>`<span class="effect-chip">${h(x)}</span>`).join('')}</div>`:t==='chance'?`<p class="revealed-desc">你選擇「${h(state.lastResult.option)}」</p><p class="result-line">${h(state.lastResult.text)}</p>`:`<p class="revealed-desc">${h(card.desc)}</p>${state.lastResult?.text?`<p class="result-line ${state.lastResult.cash<0?'bad':''}">${h(state.lastResult.text)}</p>`:''}`;
     const more=state.phase==='draw'?'還有卡要抽 →':'繼續 →';
-    return cardScene(job?'job':asset?'asset':t,`<p class="card-hint">${job?'工作卡':asset?'資產卡':typeLabel[t]} · ${card.id}${draw.note?` · ${h(draw.note)}`:''}</p><div class="revealed-card"><span class="revealed-symbol">${job||asset?card.icon:typeIcon[t]}</span><h3>${h(card.name)}</h3>${body}</div>`,p.bot?`<p class="card-instruction">🤖 Bot 正在看卡…</p>`:`<button class="card-continue" type="button" data-action="dismiss-card">${more}</button>`);
+    return cardScene(job?'job':t,`<p class="card-hint">${job?'工作卡':typeLabel[t]} · ${card.id}${draw.note?` · ${h(draw.note)}`:''}</p><div class="revealed-card"><span class="revealed-symbol">${job||asset?card.icon:typeIcon[t]}</span><h3>${h(card.name)}</h3>${body}</div>`,p.bot?`<p class="card-instruction">🤖 Bot 正在看卡…</p>`:`<button class="card-continue" type="button" data-action="dismiss-card">${more}</button>`);
   }
   if(state.phase==='draw'){const q=state.queue[0],t=q?.kind||tileAt(p.track,p.position,state).type,why=q?.source==='home'?'經過家鄉的獎勵':q?.flipped?'景氣衰退，這格市場格變成災難格':`停在${typeLabel[t]}格`;return `<div class="card-scene scope-${t}"><p class="card-hint">${why} · ${p.bot?'Bot 抽卡中':'輪到你抽卡'}${state.queue.length>1?` · 還有 ${state.queue.length} 張`:''}</p><button class="draw-deck" type="button" data-action="draw-card" ${p.bot?'disabled':''} aria-label="點擊抽${typeLabel[t]}卡"><span class="deck-shadow" aria-hidden="true"></span><span class="deck-back"><span>${typeIcon[t]}</span><strong>${typeLabel[t]}</strong><small>點一下抽卡</small></span></button><p class="card-instruction">點擊卡背翻開結果</p></div>`}
   if(state.phase==='choice'){
@@ -2140,7 +2140,7 @@ function centerContent(){
     }
     if(isAssetCard(card)){
       const f=assetFactor(state,card),plans=opts.filter(o=>o.key!=='pass').map(o=>`<li><b>${h(o.label)}</b>：${h(o.detail.replace(/目前行情 ×[\d.]+。$/,''))}</li>`).join('');
-      return cardScene('asset',`<p class="card-hint">資產卡 · ${card.id} · 請做出選擇</p><div class="revealed-card"><span class="revealed-symbol">${card.icon}</span><h3>${h(card.name)}</h3>${note}<p class="revealed-desc">${h(card.desc)}</p><ul class="asset-plans">${plans}</ul><p class="result-line">${card.sens?`目前行情 ×${f}（成長率 ${state.economy.growth}%）`:`股價指數 ${state.economy.stock}`}${IS_ROLES?'':` · 目前：${h(jobOf(p).name)}`}</p></div>`,choiceButtons(p,opts));
+      return cardScene('chance',`<p class="card-hint">機會 · ${card.id} · 請做出選擇</p><div class="revealed-card"><span class="revealed-symbol">${card.icon}</span><h3>${h(card.name)}</h3>${note}<p class="revealed-desc">${h(card.desc)}</p><ul class="asset-plans">${plans}</ul><p class="result-line">${card.sens?`目前行情 ×${f}（成長率 ${state.economy.growth}%）`:`股價指數 ${state.economy.stock}`}${IS_ROLES?'':` · 目前：${h(jobOf(p).name)}`}</p></div>`,choiceButtons(p,opts));
     }
     const declinedNote=pc.declined?.length&&state.lastResult?.text?`<p class="result-line bad">${h(state.lastResult.text)}</p>`:'';
     return cardScene('chance',`<p class="card-hint">機會 · ${card.id} · 請做出選擇</p><div class="revealed-card"><span class="revealed-symbol">?</span><h3>${h(card.name)}</h3>${note}${declinedNote}<p class="revealed-desc">${h(card.desc)}</p></div>`,choiceButtons(p,opts));
@@ -2174,7 +2174,7 @@ function tableCards(p){
   const cards=[d?{face:'up',tone:'destiny',kind:'destiny',id:d.id,icon:d.icon,name:d.name}:{face:'empty'},
     IS_ROLES?{face:'up',tone:'job',kind:'role',id:p.roleId,icon:job.icon,name:roleById(p.roleId).name}:{face:'up',tone:'job',kind:'job',id:job.id,icon:job.icon,name:job.name},
     ...p.debts.filter(x=>x.balance>0).map(x=>({face:x.public||own?'up':'down',tone:'debt',kind:'debt',id:x.id,icon:debtIcon(x),name:x.name})),
-    ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {face:'up',tone:'asset',kind:'event',id:c.id,icon:c.icon,name:c.name}})];
+    ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {face:'up',tone:'chance',kind:'event',id:c.id,icon:c.icon,name:c.name}})];
   return cards.slice(0,TABLE_SLOTS);
 }
 let seatList=[];
@@ -2249,7 +2249,7 @@ function goalBlock(p){
   return '';
 }
 function identity(p){const job=jobOf(p),d=destinyById(p.destinyId),who=IS_ROLES?`${roleById(p.roleId).name} · ${roleById(p.roleId).title}`:job.name;return `${who}${d?` · ${d.icon} ${d.name}`:' · 尚未抽天命卡'}`}
-const chipType=id=>({F:'fortune',M:'market',C:'chance',L:'loss',A:'abroad',J:'job',D:'destiny',I:'asset'})[id[0]]||'chance';
+const chipType=id=>({F:'fortune',M:'market',C:'chance',L:'loss',A:'abroad',J:'job',D:'destiny'})[id[0]]||'chance';
 function turnCardChips(){const ids=state.turnCards||[];return ids.length?`<div class="held-cards turn-cards"><span class="held-label">本回合抽到</span>${ids.map(id=>{const c=cardById(id);return `<button type="button" class="card-chip t-${chipType(id)}" data-action="view-card" data-kind="event" data-id="${id}">${h(c.name)}</button>`}).join('')}</div>`:''}
 function renderTurn(){
   const p=currentPlayer(),job=jobOf(p),head=`<h2 class="turn-name" style="color:${colors[p.color]}">${job.icon} ${h(p.name)}</h2><p class="turn-role">${h(identity(p))}</p>`;
@@ -2298,7 +2298,7 @@ function heldCards(p){
   const d=destinyById(p.destinyId),job=jobOf(p);
   const chips=[d?`<button type="button" class="card-chip t-destiny" data-action="view-card" data-kind="destiny" data-id="${d.id}">${d.icon} ${h(d.name)}</button>`:'<span class="card-chip empty">🔮 天命卡未抽</span>',
     IS_ROLES?`<button type="button" class="card-chip t-job" data-action="view-card" data-kind="role" data-id="${p.roleId}">${job.icon} ${h(roleById(p.roleId).name)}</button>`:`<button type="button" class="card-chip t-job" data-action="view-card" data-kind="job" data-id="${job.id}">${job.icon} ${h(job.name)}</button>`,
-    ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return `<button type="button" class="card-chip t-asset" data-action="view-card" data-kind="event" data-id="${c.id}">${c.icon} ${h(c.name)} · ${m(a.value||0)}</button>`}),
+    ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return `<button type="button" class="card-chip t-chance" data-action="view-card" data-kind="event" data-id="${c.id}">${c.icon} ${h(c.name)} · ${m(a.value||0)}</button>`}),
     ...p.debts.map(x=>`<button type="button" class="card-chip t-debt" data-action="view-card" data-kind="debt" data-id="${x.id}" data-player="${p.id}">${x.type==='auto'?'🚗':x.type==='student'?'🎓':x.type==='mortgage'?'🏠':'💳'} ${h(x.name)}${x.public?' · 明牌':''}</button>`)];
   return `<div class="held-cards"><span class="held-label">持有的卡</span>${chips.join('')}</div>`;
 }
@@ -2400,7 +2400,7 @@ function cardViewMarkup(kind,id,playerId){
   if(kind==='debt'){const p=state.players.find(x=>x.id===playerId),d=p?.debts.find(x=>x.id===id);if(!d)return null;return {type:'debt',label:d.public?'負債卡 · 明牌':'負債卡',icon:d.type==='auto'?'🚗':d.type==='student'?'🎓':d.type==='mortgage'?'🏠':'💳',name:d.name,desc:`${h(p.name)} 的負債。每季結算先付利息，其餘攤還本金，也可以在理財時間提前還款。`,facts:row('剩餘本金',m(d.balance))+row('年利率',`${debtRate(state,d)}%`)+row('每季應繳',m(d.payment))}}
   const c=cardById(id),t=chipType(id);if(!c)return null;
   if(t==='job')return cardViewMarkup('job',id);
-  if(t==='asset')return {type:'asset',label:`資產卡 · ${c.id}`,icon:c.icon,name:c.name,desc:h(c.desc),facts:c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>row(h(x.label),h(assetPlanText(c,x)))).join('')+(c.sens?row('目前行情',`×${assetFactor(state,c)}（敏感度 ${c.sens}）`):'')};
+  if(c.asset)return {type:'chance',label:`機會卡 · ${c.id}`,icon:c.icon,name:c.name,desc:h(c.desc),facts:c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>row(h(x.label),h(assetPlanText(c,x)))).join('')+(c.sens?row('目前行情',`×${assetFactor(state,c)}（敏感度 ${c.sens}）`):'')};
   const facts=t==='market'?marketEffectText(c).map(x=>row('影響',h(x))).join(''):t==='chance'?c.options.map(o=>{const label=typeof o.label==='object'?Object.values(o.label).join('／'):o.label;const outs=Array.isArray(o.outcomes)?o.outcomes:o.outcomes.default;return row(h(label),outs.map(x=>`${Math.round(x.p*100)}% ${h(x.text)}`).join('<br>'))}).join(''):t==='loss'?row('保險',c.insurable?'理賠八成':'不理賠'):'';
   return {type:t,label:`${typeLabel[t]}卡 · ${c.id}`,icon:typeIcon[t],name:c.name,desc:h(c.desc),facts};
 }
@@ -2426,7 +2426,7 @@ function renderLibrary(){
   const assets=assetCards.map(c=>`<div class="library-item"><div><strong>${c.id} · ${c.icon} ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>`${h(x.label)}：${h(assetPlanText(c,x))}`).join('<br>')}</p></div><span>${c.sens?`景氣敏感度 ${c.sens}`:'跟著股價指數'}</span></div>`).join('');
   const loss=LOSS_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span>${c.insurable?'保險理賠八成':'保險不理賠'}</span></div>`).join('');
   const abroad=ABROAD_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span><small>機率 ${(c.weight/abroadW*100).toFixed(1)}%</small></span></div>`).join('');
-  $('#card-library').innerHTML=sec('destiny','天命卡 Destiny','開局每人抽一張，明牌。',destiny)+(IS_ROLES?'':sec('job','工作卡 Job',`混在機會牌堆中（${CHANCE_CARDS.length} 張機會卡＋${JOBS.length} 張工作卡），被人持有的不會再被抽到。抽到時可以自由選擇；已有工作卡可以洗回牌堆重抽。`,jobs))+sec('fortune','好運 Fortune','純運氣，必定獲利。',fortune)+sec('market','市場 Market','影響所有玩家；每季最多一張，之後停到市場格改抽機會卡。',market)+sec('chance','機會 Chance','需要選擇的卡；經過家鄉也會抽一張。把滑鼠移到選項上可以看到機率。',chance)+sec('asset','資產 Asset',`投資類機會卡，混在機會牌堆中（${assetCards.length} 張）。收益跟著行情（市場卡改動後的景氣成長率）浮動，每張都有開局付得起的小額方案。`,assets)+sec('loss','災難 Loss','毀滅性打擊。保險每季保費 0.6 萬，理賠八成。',loss)+sec('abroad','國外 Abroad','只在國外路線抽：好處較多，也有少量更糟的懲罰。',abroad);
+  $('#card-library').innerHTML=sec('destiny','天命卡 Destiny','開局每人抽一張，明牌。',destiny)+(IS_ROLES?'':sec('job','工作卡 Job',`混在機會牌堆中（${CHANCE_CARDS.length+ASSET_CARDS.length} 張機會卡＋${JOBS.length} 張工作卡），被人持有的不會再被抽到。抽到時可以自由選擇；已有工作卡可以洗回牌堆重抽。`,jobs))+sec('fortune','好運 Fortune','純運氣，必定獲利。',fortune)+sec('market','市場 Market','影響所有玩家；每季最多一張，之後停到市場格改抽機會卡。',market)+sec('chance','機會 Chance','需要選擇的卡；經過家鄉也會抽一張。把滑鼠移到選項上可以看到機率。C15 之後是投資類機會卡：收益跟著行情（市場卡改動後的景氣成長率）浮動，每張都有開局付得起的小額方案。',chance+assets)+sec('loss','災難 Loss','毀滅性打擊。保險每季保費 0.6 萬，理賠八成。',loss)+sec('abroad','國外 Abroad','只在國外路線抽：好處較多，也有少量更糟的懲罰。',abroad);
 }
 function chart(data,key,title,color,unit=''){
   if(!data.length)return `<div class="empty-state">${title}：等待第一季結算。</div>`;

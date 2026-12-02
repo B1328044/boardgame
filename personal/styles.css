@@ -565,13 +565,8 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
 }
 @media(prefers-reduced-motion:reduce){.tg-drawer{transition:none}}
 
-/* 資產卡（投資類機會卡） */
-:root{--asset:#9a7614}
-.card-scene.scope-asset{--deck-dark:#7d5f0f;--deck-light:#9a7614;--deck-shadow:#efe1b8;--deck-edge:#fbf5e3}
-.viewer-card.scope-asset{--deck-dark:#7d5f0f;--deck-light:#d8bd6c}
-.lib-title.t-asset,.t-asset{color:var(--asset)}
-.card-chip.t-asset{background:#fbf5e3;border-color:#efe1b8;color:#7d5f0f}
-.tbl-card.tone-asset .tbl-card-inner{fill:#fbf3dc;stroke:#b08a1e}
+/* 投資類機會卡（C15–C22）：選項說明與理財抽屜的資產清單 */
+.tbl-card.tone-chance .tbl-card-inner{fill:#e9f6f0;stroke:#2f9a76}
 .asset-plans{margin:8px 0 0;padding-left:18px;text-align:left;font-size:13px;line-height:1.5}
 .asset-plans li+li{margin-top:4px}
 .asset-list{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:8px}

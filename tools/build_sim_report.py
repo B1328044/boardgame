@@ -17,7 +17,7 @@ thin=Side(style='thin',color='D0D7D5');BOX=Border(top=thin,bottom=thin,left=thin
 COLS=[('game','局號'),('players','人數'),('variant','玩法'),('seat','座位'),('level','Bot 難度'),('style','低難度個性'),('botKey','難度分組'),('destiny','天命卡'),('job','最終工作'),('jobName','工作名稱'),('tier','階層'),('jobsTaken','取得工作次數'),('car','有車(1/0)'),('carPolicy','買車策略'),('flights','出國次數'),('homePasses','經過家鄉次數'),('assetsTaken','選過的資產方案'),('assetCount','選資產次數'),('assetsHeld','結束時持有資產'),('assetValue','資產價值(萬)'),('cash','現金(萬)'),('debt','負債(萬)'),('netWorth','淨資產(萬)'),('progress','目標進度(0–1)'),('bankrupt','破產(1/0)'),('win','勝場(平手均分)'),('rounds','結束季數'),('reason','結束原因')]
 COL={k:get_column_letter(i+1) for i,(k,_) in enumerate(COLS)}
 DESTINY={'D01':'看好你的富爸爸','D02':'學習天才','D03':'幸運星','D04':'鐵人體質','D05':'人脈王','D06':'勤儉持家','D07':'旅行家','D08':'車迷','D09':'學霸','D10':'家人後援'}
-ASSET={'I01':'健康滷味','I02':'網拍賣家','I03':'小套房收租','I04':'便利商店加盟','I05':'海島民宿','I06':'天使投資新創','I07':'ETF 定期定額','I08':'自助洗衣店'}
+ASSET={'C15':'健康滷味','C16':'網拍賣家','C17':'小套房收租','C18':'便利商店加盟','C19':'海島民宿','C20':'天使投資新創','C21':'ETF 定期定額','C22':'自助洗衣店'}
 PLAN={'owner':'當老闆','partner':'出資','small':'小額方案'}
 LEVEL={'high':'高','mid':'中','low-random':'低（隨機派）','low-gambler':'低（賭徒）','low-cautious':'低（保守派）'}
 
@@ -93,8 +93,8 @@ def analysis_sheet(wb,name,sheet,last,meta,recs):
     if len(pols)>1:r=group_table(ws,r,'依買車策略','auto＝會依收入與現金判斷買車；never＝從不買車。兩組座位隨機分配，可直接比較車子的價值。',sheet,last,'carPolicy',[(k,{'auto':'會買車','never':'從不買車'}.get(k,k)) for k in pols],fair)
     plans=sorted({x for rec in recs for x in (rec.get('assetsTaken') or '').split() if x})
     if plans:
-        r=group_table(ws,r,'依資產方案（曾經選過）','對局中曾經選過該資產卡方案的座位（同一座位可能選過多種，所以座位數加總會超過總座位數）。屬相關而非因果。',sheet,last,'assetsTaken',[(p,f"{ASSET.get(p[:3],p[:3])}·{PLAN.get(p[4:],p[4:])}") for p in plans],fair,crit=lambda code:f'"*{code}*"')
-        r=group_table(ws,r,'依是否選過資產卡','選資產次數 > 0 與 = 0 的座位。',sheet,last,'assetCount',[('>0','選過資產'),('0','沒選過')],fair,crit=lambda code:f'"{code}"')
+        r=group_table(ws,r,'依投資類機會卡方案（曾經選過）','對局中曾經選過該投資類機會卡（C15–C22）方案的座位（同一座位可能選過多種，所以座位數加總會超過總座位數）。屬相關而非因果。',sheet,last,'assetsTaken',[(p,f"{ASSET.get(p[:3],p[:3])}·{PLAN.get(p[4:],p[4:])}") for p in plans],fair,crit=lambda code:f'"*{code}*"')
+        r=group_table(ws,r,'依是否選過投資類機會卡','選資產次數 > 0 與 = 0 的座位。',sheet,last,'assetCount',[('>0','選過資產'),('0','沒選過')],fair,crit=lambda code:f'"{code}"')
     r=group_table(ws,r,'依是否有車','結束時有沒有車（受工作與收入影響，屬相關而非因果）。',sheet,last,'car',[(1,'有車'),(0,'沒車')],fair)
     r=group_table(ws,r,'依是否出國','結束時是否曾經出國（同樣是相關，不是因果）。',sheet,last,'flights',[('>0','出過國'),('0','沒出國')],fair,crit=lambda code:f'"{code}"')
     ws.freeze_panes='A3'

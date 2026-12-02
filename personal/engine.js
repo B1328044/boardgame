@@ -143,7 +143,7 @@ function addFatigue(p,n){p.fatigue=clamp(p.fatigue+(n>0&&hasDestiny(p,'D04')?n/2
 // 等待回合：「學習天才」少等一回合。回傳實際等待回合數。
 function addWait(p,n,reason){const w=Math.max(0,n-(hasDestiny(p,'D02')?1:0));if(w>0){p.waitTurns+=w;p.waitReason=reason}return w}
 
-/* ---------- 資產卡 ---------- */
+/* ---------- 投資類機會卡（資產） ---------- */
 // 行情係數：市場卡改動後的景氣成長率越高越好賺；敏感度 sens 越高，起伏越大。
 export function assetFactor(state,card){
   if(typeof card==='string')card=cardById(card);
@@ -260,7 +260,7 @@ export function computeQuarter(state,p,{random=null}={}){
   const job=jobOf(p),tier=p.roleId,e=state.economy,round=state.round;
   const lines=[];
   let salary=baseSalary(p);
-  // 資產卡的老闆：收入＝（薪資＋擴張）× 行情，不走自由業的隨機浮動。
+  // 投資類機會卡的老闆：收入＝（薪資＋擴張）× 行情，不走自由業的隨機浮動。
   if(job.asset){const b=ownedBusiness(p),x=assetPlan(job.asset,job.plan)?.expand;salary=round2((job.salary+(b?.level||0)*(x?.add||0))*p.salaryFactor*assetFactor(state,job.asset))}
   else if(job.tier==='free'){
     const [lo,span]=job.vol??[.35,1.3],u=random??.5;
@@ -388,7 +388,7 @@ export function drawEvent(state,forcedId){
     const card=keep(forced??drawChanceCard(state));
     state.lastDraw={type:'chance',cardId:card.id,note,seq:state.drawSeq};
     state.pendingChoice={kind:isJobCard(card)?'job':'chance',cardId:card.id,playerId:p.id};
-    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':isAssetCard(card)?'資產卡':'機會卡'}「${card.name}」。`);
+    say(state,`${p.name}${note?`（${note}）`:''}抽到${isJobCard(card)?'工作卡':'機會卡'}「${card.name}」。`);
     state.phase='choice';
     return state.lastDraw;
   } else if(type==='loss'){

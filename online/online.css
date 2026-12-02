@@ -259,7 +259,7 @@ body.turn-flash::after{content:'';position:fixed;inset:0;pointer-events:none;z-i
 .pub-tags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0 2px}
 .pub-tag{font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:999px;background:#eef3f1;color:#3f5450;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .pub-tag.debt{background:#fbefe9;color:#9a4f31}
-.pub-tag.asset{background:#fbf5e3;color:#7d5f0f}
+.pub-tag.asset{background:#e9f6f0;color:#17725f}
 .phone-card .asset-list li>small{display:block;margin:2px 0 6px}
 .phone-card .asset-list .seg-row button small{display:block;font-size:10px;font-weight:500}
 .host-board .side-tracks{margin-top:10px}
