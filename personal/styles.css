@@ -640,3 +640,20 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
 /* 三選一需要比較寬的中央面板 */
 body.table-mode .iso-wrap .board-center:has(.destiny-offer-scene){width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 150px)}
 .iso-wrap .board-center:has(.destiny-offer-scene){width:min(880px,calc(100% - 20px))}
+/* 手機：三選一的卡片不能被壓扁，面板改成可以上下捲動 */
+.destiny-offer-scene{height:auto;min-height:100%}
+@media(max-width:760px){
+  .iso-wrap .board-center:has(.destiny-offer-scene),body.table-mode .iso-wrap .board-center:has(.destiny-offer-scene){overflow-y:auto;-webkit-overflow-scrolling:touch}
+  body.table-mode .iso-wrap .board-center:has(.destiny-offer-scene){top:105px;transform:translateX(-50%);max-height:calc(100vh - 255px);max-height:calc(100dvh - 255px)}
+  .destiny-offer-scene{justify-content:flex-start}
+  .destiny-offer .revealed-card{flex:0 0 auto}
+}
+@media(max-width:440px){.destiny-offer .revealed-card{flex:none;max-height:none;overflow:visible}}
+
+/* 不支援 :has() 的瀏覽器（舊版 Safari／Firefox／Samsung 瀏覽器）：改用 JS 加的 wide-center class */
+body.table-mode .iso-wrap .board-center.wide-center{width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 150px)}
+.iso-wrap .board-center.wide-center{width:min(880px,calc(100% - 20px))}
+@media(max-width:760px){
+  .iso-wrap .board-center.wide-center,body.table-mode .iso-wrap .board-center.wide-center{overflow-y:auto;-webkit-overflow-scrolling:touch}
+  body.table-mode .iso-wrap .board-center.wide-center{top:105px;transform:translateX(-50%);max-height:calc(100vh - 255px);max-height:calc(100dvh - 255px)}
+}

@@ -3219,7 +3219,7 @@ function renderBoard(){
   // 理財畫面改由右側的回合面板處理，所以中央不顯示。
   const rolling=animation&&animation.stage!=='moving';
   const show=center?!center.includes('manage-scene'):rolling||(!animation&&state.status==='playing'&&state.phase==='roll');
-  box.className=`board-center ${center?.includes('strike-scene')?'strike-mode':''}`;
+  box.className=`board-center ${center?.includes('strike-scene')?'strike-mode':''} ${center?.includes('destiny-offer-scene')?'wide-center':''}`;
   box.hidden=!show;
   if(!show){box.innerHTML='';renderPawns();return}
   const rollBtn=!animation&&state.phase==='roll'&&!p.bot?`<button class="card-continue" type="button" data-action="roll">啟動拉霸　▦</button>${rollHandQuick(p)}`:'';
