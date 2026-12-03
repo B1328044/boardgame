@@ -66,6 +66,8 @@ const Sound=(()=>{
     myTurn(){[76,79,84].forEach((n,i)=>tone(hz(n),{at:i*.11,dur:.32,type:'triangle',vol:.2}))},
     coinUp(){tone(hz(88),{dur:.08,type:'square',vol:.055});tone(hz(95),{at:.07,dur:.32,type:'square',vol:.055})},
     coinDown(){noise({dur:.28,vol:.14,freq:3000,to:400,q:1.5});tone(hz(72),{dur:.28,type:'triangle',vol:.1,to:hz(60)})},
+    awaken(){[60,67,72,76,79,84].forEach((n,i)=>tone(hz(n),{at:i*.07,dur:.6,type:'triangle',vol:.14}));noise({at:.42,dur:.9,vol:.12,freq:5200,to:9000,q:.7})},  // 天命覺醒
+    gamble(){[0,.07,.14,.21].forEach((a,i)=>noise({at:a,dur:.04,vol:.16,freq:2600+i*300,q:5}));tone(hz(69),{at:.3,dur:.25,type:'square',vol:.06})},       // 賭一把
     sigh(){noise({dur:1.1,vol:.16,freq:900,to:280,q:.9});tone(hz(57),{at:.05,dur:1,vol:.07,to:hz(50)})},        // 過勞：嘆氣
   };
   function play(name,arg){if(!pref.sfx||!running()||!SFX[name])return;try{SFX[name](arg)}catch{}}

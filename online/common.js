@@ -9,7 +9,7 @@ const pct=(n,d=1)=>`${Number(n).toFixed(d)}%`;
 const COLORS=['#0f9688','#5979b0','#ce9460','#aa6b91','#c55d5d','#7e9541','#348da5','#7a60ad'];
 const TYPE_LABEL={fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',start:'休息站',home:'家鄉',airport:'機場',ramp:'交流道',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國',job:'工作'};
 const TYPE_ICON={fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',start:'☕',home:'⌂',airport:'✈',ramp:'⇢',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡',job:'💼'};
-const PHASE_TEXT={dice:'擲骰',destiny:'抽天命卡',exam:'準備應考',roll:'準備拉霸',draw:'準備抽卡',choice:'正在考慮機會卡',respond:'等待對方回覆',manage:'理財中',skip:'暫停一回合',finished:'對局結束'};
+const PHASE_TEXT={dice:'擲骰',destiny:'選天命卡',exam:'準備應考',roll:'準備拉霸',draw:'準備抽卡',choice:'正在考慮機會卡',respond:'等待對方回覆',manage:'理財中',skip:'暫停一回合',finished:'對局結束'};
 // 骰子：每次擲骰都由玩家自己按；剛擲出的骰子先轉 DICE_ANIM_MS 再停在結果。
 const DICE_ANIM_MS=1100,DICE_FACES='⚀⚁⚂⚃⚄⚅',diceSeenAt=new Map();
 function diceRowHtml(values,rolling){return `<div class="dice-row">${values.map(v=>`<span class="die-face ${rolling?'rolling':''}">${rolling?DICE_FACES[Math.floor(Math.random()*6)]:v?DICE_FACES[v-1]:'?'}</span>`).join('')}</div>`}

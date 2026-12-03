@@ -68,18 +68,77 @@ export const JOBS=[
   {id:'J13',name:'直播網紅',icon:'📱',tier:'free',salary:20,living:8,cond:{},vol:[0,2],desc:'無條件。平均收入不錯，但每季擲骰決定收入：1 點 0 倍、每多 1 點 +0.4 倍、6 點 2 倍。'}
 ];
 
-/* ---------- 天命卡（開局每人抽一張，明牌） ---------- */
-export const DESTINIES=[
-  {id:'D01',name:'看好你的富爸爸',icon:'👨‍👦',desc:'季收入比前一季增加時，爸爸發零用錢：增加額的一半（至少 1 萬）。'},
-  {id:'D02',name:'學習天才',icon:'🧠',desc:'卡牌效果要求等待或停留時，少等一回合（受訓、車禍、國外受困）。'},
-  {id:'D04',name:'鐵人體質',icon:'💪',desc:'所有增加的疲勞減半。'},
-  {id:'D05',name:'人脈王',icon:'📇',desc:'工作卡的錄取擲骰 +1；搶別人的案子成功率 +15 個百分點。'},
-  {id:'D06',name:'勤儉持家',icon:'🐷',desc:'生活費 −10%。'},
-  {id:'D07',name:'旅行家',icon:'🌏',desc:'在機場出國不用買機票。'},
-  {id:'D08',name:'車迷',icon:'🚗',desc:'買車打八折。'},
-  {id:'D09',name:'學霸',icon:'🎓',desc:'拿到獎學金，開局學貸只有一半。'},
-  {id:'D10',name:'家人後援',icon:'🏠',desc:'每次經過家鄉，家人再塞 2 萬。'}
+/* ---------- 天命卡（開局每人抽 3 選 1，明牌） ---------- */
+// 每張天命都是「強項＋代價＋覺醒」：強項決定套路，代價讓選擇有取捨，達成覺醒條件後升級（通常是代價解除或強項變強）。
+// 金額用 S＝自己的季薪（baseSalary）計算，A、B 兩版高低收入的角色才公平。數值都在 DESTINY_RULES，調平衡只改這裡。
+export const DESTINY_OFFER=3;
+export const DESTINY_RULES={
+  D01:{share:.3,min:1,streak:3,lump:1},
+  D02:{waitCut:1,yearly:2.5,speculative:['C01','C02','C06','C07','C12'],dice:-1,fails:1,awakenedDice:1},
+  D04:{fatigue:.5,recovery:.75,overtimeQuarters:6,burnout:85},
+  D05:{referral:1,stealCut:1,gift:.08,passes:4,awakenedReferral:2},
+  D06:{living:-7,fatigue:5,streak:4,awakenedLiving:-20},
+  D07:{abroadIncome:-10,pick:2,trips:1,awakenedIncome:10},
+  D08:{discount:.8,upkeep:.03,highway:3,boost:2},
+  D09:{scholarship:.2,filial:.05,salary:8},
+  D10:{gift:.28,trouble:.56,troubleRoll:1,gifts:4},
+  D11:{dice:1,base:.12,raise:.08,cap:2,big:8,small:6,wins:3},
+  D12:{discount:.7,assetBonus:30,fatigue:2,assets:2,awakenedBonus:50},
+  D13:{extraFortune:1,hand:1,stolen:2,uses:4,awakenedHand:2}
+};
+const DRULE=DESTINY_RULES;
+const DESTINY_LIST=[
+  {id:'D01',name:'看好你的富爸爸',icon:'👨‍👦',flavor:'爸爸的愛很多，但都寫在帳本上。',
+    perk:`季收入比上一季多：爸爸補貼增加額的 ${DRULE.D01.share*100}%（至少 ${DRULE.D01.min} 萬）。`,
+    cost:`季收入比上一季少：爸爸念你越做越差，收回減少額的 ${DRULE.D01.share*100}%（至少 ${DRULE.D01.min} 萬）。`,
+    awaken:{name:'接班',goal:`收入連續成長 ${DRULE.D01.streak} 季`,need:DRULE.D01.streak,effect:`爸爸一次給你 ${DRULE.D01.lump} 季薪的創業金，之後收入減少不再被扣。`}},
+  {id:'D02',name:'學習天才',icon:'🧠',flavor:'課本讀一遍就懂，股票看十年還是不懂。',
+    perk:`學得快升得快：每年（第 4、8、12… 季結算）薪水永久 +${DRULE.D02.yearly}%；車禍休養、國外受困少等 ${DRULE.D02.waitCut} 回合；「進修機會」的加薪立刻生效。`,
+    cost:`理財白痴：報明牌、併購消息、直銷、加密貨幣、預售屋的擲骰 ${DRULE.D02.dice}。`,
+    awaken:{name:'學乖了',goal:`投機失敗 ${DRULE.D02.fails} 次`,need:DRULE.D02.fails,effect:`投機類機會卡的擲骰改成 +${DRULE.D02.awakenedDice}。`}},
+  {id:'D04',name:'鐵人體質',icon:'💪',flavor:'連續加班三個月也不會倒，只是也不太會休息。',
+    perk:`所有增加的疲勞減半。`,
+    cost:`不懂休息：疲勞恢復只有 ${DRULE.D04.recovery*100}%（回家鄉、不加班、特休假）。`,
+    awaken:{name:'鋼鐵人',goal:`累計加班 ${DRULE.D04.overtimeQuarters} 季`,need:DRULE.D04.overtimeQuarters,effect:`疲勞恢復回到正常，過勞門檻從 70 提高到 ${DRULE.D04.burnout}。`}},
+  {id:'D05',name:'人脈王',icon:'📇',flavor:'婚禮坐主桌，喪禮也坐主桌。',
+    perk:`朋友介紹案子：每季結算多拿 ${DRULE.D05.referral} 萬介紹費（不算工作收入）；搶別人案子的門檻 −${DRULE.D05.stealCut}。`,
+    cost:`紅白帖：每次經過家鄉要包 ${DRULE.D05.gift} 季薪的紅包。`,
+    awaken:{name:'地方頭人',goal:`經過家鄉 ${DRULE.D05.passes} 次`,need:DRULE.D05.passes,effect:`介紹費提高到每季 ${DRULE.D05.awakenedReferral} 萬，紅白帖取消。`}},
+  {id:'D06',name:'勤儉持家',icon:'🐷',flavor:'衛生紙用兩面，外送費比餐點貴就自己走去買。',
+    perk:`生活費 ${DRULE.D06.living}%。`,
+    cost:`省錢靠自己：每季疲勞 +${DRULE.D06.fatigue}。`,
+    awaken:{name:'存錢達人',goal:`現金連續 ${DRULE.D06.streak} 季增加`,need:DRULE.D06.streak,effect:`生活費改成 ${DRULE.D06.awakenedLiving}%，疲勞代價取消。`}},
+  {id:'D07',name:'旅行家',icon:'🌏',flavor:'護照的章比存摺的數字還多。',
+    perk:`出國免機票；國外卡抽 ${DRULE.D07.pick} 張選 1 張。`,
+    cost:`心在遠方：人在國外的那幾季，收入 ${DRULE.D07.abroadIncome}%。`,
+    awaken:{name:'數位遊牧',goal:`走完 ${DRULE.D07.trips} 趟國外行程（回到機場）`,need:DRULE.D07.trips,effect:`人在國外時收入改成 +${DRULE.D07.awakenedIncome}%。`}},
+  {id:'D08',name:'車迷',icon:'🚗',flavor:'車子可以不開，但輪框一定要換。',
+    perk:`買車打 ${DRULE.D08.discount*10} 折，車子不折舊（淨資產算全價）。`,
+    cost:`改裝魂：有車時每季養車 ${DRULE.D08.upkeep} 季薪。`,
+    awaken:{name:'車神',goal:`開上高速公路 ${DRULE.D08.highway} 次`,need:DRULE.D08.highway,effect:`有車時，國內拉霸前進 +${DRULE.D08.boost} 格。`}},
+  {id:'D09',name:'學霸',icon:'🎓',flavor:'從小被說「你看人家」的那個人家。',
+    perk:`拿到獎學金：開局學貸減半；沒有學貸的人改拿 ${DRULE.D09.scholarship} 季薪現金。`,
+    cost:`孝親費：每季寄 ${DRULE.D09.filial} 季薪回家。`,
+    awaken:{name:'青年才俊',goal:'還清開局金額最小的那筆債',need:1,effect:`薪水永久 +${DRULE.D09.salary}%。`}},
+  {id:'D10',name:'家人後援',icon:'🏠',flavor:'冰箱永遠有菜，電話永遠有事。',
+    perk:`每次經過家鄉擲一顆骰子：${DRULE.D10.troubleRoll+1}–6 家人塞給你 ${DRULE.D10.gift} 季薪。`,
+    cost:`擲到 ${DRULE.D10.troubleRoll} 家裡出事，你要拿出 ${DRULE.D10.trouble} 季薪。`,
+    awaken:{name:'孝順回報',goal:`家人塞錢 ${DRULE.D10.gifts} 次`,need:DRULE.D10.gifts,effect:`擲到 ${DRULE.D10.troubleRoll} 也不用出錢，改成家人塞錢。`}},
+  {id:'D11',name:'賭徒狂熱',icon:'🎲',flavor:'「下一把一定會贏回來。」',
+    perk:`手氣：所有比點數大小的擲骰 +${DRULE.D11.dice}（機會卡、應徵應考、開分店、搶案、合作、打官司、收租、天使開獎、家人後援），成功範圍往下擴大一格。`,
+    cost:`賭癮：每回合開始強制賭一把，擲兩顆骰子押大（${DRULE.D11.big}–12）或小（2–${DRULE.D11.small}），7 莊家通殺。賭注從 ${DRULE.D11.base} 季薪起：輸了下一把加倍（最多 ${DRULE.D11.cap} 季薪），贏了胃口變大，底注永久 +${DRULE.D11.raise} 季薪。現金不夠照扣，季結算自動借信貸，借不到就破產。`,
+    awaken:{name:'見好就收',goal:`強制賭博連贏 ${DRULE.D11.wins} 把`,need:DRULE.D11.wins,effect:'賭癮解除：之後每回合自己決定賭不賭，賭注固定為底注，手氣照樣保留。'}},
+  {id:'D12',name:'斜槓創業魂',icon:'💡',flavor:'白天上班，晚上當老闆，半夜回客人訊息。',
+    perk:`資產卡（滷味、網拍、套房、民宿、天使投資、ETF、洗衣店…）出資打 ${DRULE.D12.discount*10} 折（帳面價值照實付計算）；資產收益 +${DRULE.D12.assetBonus}%。`,
+    cost:`蠟燭兩頭燒：手上每有一項資產，每季疲勞 +${DRULE.D12.fatigue}。`,
+    awaken:{name:'老闆上身',goal:`同時持有 ${DRULE.D12.assets} 項資產`,need:DRULE.D12.assets,effect:`請到人幫忙，疲勞代價取消，資產收益改成 +${DRULE.D12.awakenedBonus}%。`}},
+  {id:'D13',name:'消息靈通',icon:'📢',flavor:'全巷子的八卦都先經過你，你的秘密也是。',
+    perk:`停在好運格多抽 ${DRULE.D13.extraFortune} 張好運卡；手牌上限 +${DRULE.D13.hand}。`,
+    cost:`大嘴巴：你的手牌是明牌，所有人都看得到；別人對你用「順手牽羊」一次偷走 ${DRULE.D13.stolen} 張。`,
+    awaken:{name:'情報頭子',goal:`用掉 ${DRULE.D13.uses} 張手牌`,need:DRULE.D13.uses,effect:`手牌恢復蓋著，順手牽羊只偷 1 張，手牌上限改成 +${DRULE.D13.awakenedHand}。`}}
 ];
+// desc：給只顯示一段文字的地方（卡庫、懸浮提示）。
+export const DESTINIES=DESTINY_LIST.map(d=>({...d,desc:`${d.perk}\n代價：${d.cost}\n覺醒「${d.awaken.name}」（${d.awaken.goal}）：${d.awaken.effect}`}));
 
 /* ---------- 棋盤 ---------- */
 export const TILE_TYPES={

@@ -607,3 +607,36 @@ body.table-mode #game .tab-page .section-heading{display:flex;justify-content:sp
 .die-face.rolling{animation:die-tumble .18s linear infinite}
 @keyframes die-tumble{0%{transform:rotate(0) translateY(0)}25%{transform:rotate(14deg) translateY(-6px)}50%{transform:rotate(0) translateY(0)}75%{transform:rotate(-14deg) translateY(-4px)}100%{transform:rotate(0) translateY(0)}}
 @media (prefers-reduced-motion:reduce){.die-face.rolling{animation:none}}
+
+/* ---------- 天命卡：三選一、強項／代價／覺醒、覺醒特效 ---------- */
+.destiny-offer-scene{width:min(860px,96%)}
+.destiny-offer{display:flex;gap:12px;justify-content:center;align-items:stretch;width:100%}
+.destiny-offer .revealed-card{flex:1 1 0;min-width:0;max-width:260px;max-height:none;cursor:pointer;text-align:left;display:flex;flex-direction:column;gap:4px;position:relative;
+  background:radial-gradient(120% 70% at 50% 0%,#f6efff 0,#fffef8 55%);transition:transform .18s ease,box-shadow .18s ease;animation:offer-in .45s ease both}
+.destiny-offer .revealed-card:nth-child(2){animation-delay:.08s}.destiny-offer .revealed-card:nth-child(3){animation-delay:.16s}
+.destiny-offer .revealed-card:not([disabled]):hover{transform:translateY(-6px) rotate(-.4deg);box-shadow:0 16px 34px #6a4b9a40}
+.destiny-offer .revealed-card[disabled]{cursor:default;opacity:.92}
+.destiny-offer .revealed-symbol{font-size:30px;text-align:center}.destiny-offer h3{text-align:center}
+@keyframes offer-in{from{opacity:0;transform:translateY(18px) scale(.96)}to{opacity:1;transform:none}}
+.destiny-flavor{display:block;font-style:italic;color:#7d6a98;font-size:11px;text-align:center;margin-bottom:2px}
+.destiny-lines{display:flex;flex-direction:column;gap:5px;text-align:left;margin:4px 0}
+.destiny-lines .dl{display:block;font-size:11px;line-height:1.45;color:#45505a;padding:5px 7px;border-radius:8px;background:#f5f2ea}
+.destiny-lines .dl b{display:block;font-size:10px;letter-spacing:.04em;margin-bottom:1px}
+.destiny-lines .perk{background:#eaf6ef}.destiny-lines .perk b{color:#1f7a4d}
+.destiny-lines .cost{background:#fbeceb}.destiny-lines .cost b{color:#b0413e}
+.destiny-lines .awaken{background:linear-gradient(90deg,#f3ecff,#fff6df)}.destiny-lines .awaken b{color:#6b45a8}
+.destiny-lines .awaken.on{box-shadow:0 0 0 1.5px #d4a843 inset,0 0 14px #f2cf6a66}
+.dl-prog{display:flex;align-items:center;gap:6px;margin-top:4px}.dl-prog small{font-size:10px;color:#6b45a8;font-weight:700}
+.destiny-prog{flex:1;height:5px;border-radius:99px;background:#e3d9f3;overflow:hidden}.destiny-prog i{display:block;height:100%;background:linear-gradient(90deg,#8c63d0,#e0b04c)}
+.destiny-awake{font-size:11px;font-weight:800;color:#b8862a}
+.pick-cta{margin-top:auto;align-self:center;font-size:11px;font-weight:800;color:#fff;background:#6b45a8;border-radius:99px;padding:4px 14px}
+.awaken-card{position:relative;overflow:hidden;border-color:#e0b04c;box-shadow:0 0 0 2px #f6dc8f,0 0 40px #f2cf6a99,0 14px 30px #6a4b9a44;animation:awaken-pop .9s cubic-bezier(.2,1.4,.4,1) both}
+.awaken-card::after{content:'';position:absolute;inset:-40%;background:conic-gradient(from 0deg,transparent 0 20%,#fff6 25%,transparent 30% 70%,#fff5 75%,transparent 80%);animation:awaken-spin 2.4s linear infinite;pointer-events:none}
+@keyframes awaken-pop{0%{transform:scale(.6) rotate(-6deg);opacity:0;filter:brightness(2)}60%{transform:scale(1.06) rotate(1deg);opacity:1}100%{transform:none;filter:none}}
+@keyframes awaken-spin{to{transform:rotate(360deg)}}
+.pick-card .revealed-desc{font-size:11px;color:#5a6672}
+@media(max-width:760px){.destiny-offer{gap:6px}.destiny-offer .revealed-card{padding:8px}.destiny-lines .dl{font-size:9.5px;padding:4px 5px}.destiny-flavor{display:none}}
+@media(max-width:440px){.destiny-offer{flex-direction:column;align-items:center}.destiny-offer .revealed-card{max-width:100%;width:100%}}
+/* 三選一需要比較寬的中央面板 */
+body.table-mode .iso-wrap .board-center:has(.destiny-offer-scene){width:min(880px,calc(100vw - 32px));max-height:calc(100vh - 150px)}
+.iso-wrap .board-center:has(.destiny-offer-scene){width:min(880px,calc(100% - 20px))}

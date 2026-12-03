@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {BOARD,HIGHWAY,ABROAD,JOBS,DESTINIES,START,GOAL,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ASSET_CARDS} from './data.js';
-import {createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,repayDebt,borrow,buyCar,carOffer,computeQuarter,settleRound,totalDebt,netWorth,goalProgress,evaluateCentralBank,exportGame,importGame,chanceOptions,chanceDeck,cardById,movementPath,ticketPrice,jobOf} from './engine.js';
+import {BOARD,HIGHWAY,ABROAD,JOBS,DESTINIES,DESTINY_RULES,START,GOAL,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,ASSET_CARDS} from './data.js';
+import {createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,repayDebt,borrow,buyCar,carOffer,computeQuarter,settleRound,totalDebt,netWorth,goalProgress,evaluateCentralBank,exportGame,importGame,rollPending,chanceOptions,chanceDeck,cardById,movementPath,ticketPrice,jobOf} from './engine.js';
 
 const game=(n=2,extra={},destinies=[])=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:destinies[i]})),seed:42,dealDestinies:true,autoDice:true,...extra});
 // 讓目前玩家在指定位置（預設主地圖）抽指定卡。
@@ -33,8 +33,11 @@ test('經過家鄉會多抽一張機會卡（停在家鄉也算）',()=>{
   assert.deepEqual(s.queue.map(q=>q.kind),['chance','chance']);assert.equal(s.queue[1].source,'home');
   const t=game();at(t,30);rollDice(t,[1,1]);assert.equal(t.players[0].position,0);assert.deepEqual(t.queue.map(q=>q.source),['home']);
 });
-test('家人後援：經過家鄉再拿 2 萬',()=>{
-  const s=game(2,{},['D10','D01']);at(s,31);rollDice(s,[1,0]);assert.equal(s.players[0].cash,START.cash+2);
+test('家人後援：經過家鄉擲一顆骰子，2–6 家人塞錢，1 點家裡出事要拿出錢',()=>{
+  const s=game(2,{autoDice:false},['D10','D01']);at(s,31);rollDice(s,[1,0]);
+  assert.equal(s.phase,'dice');assert.equal(s.pendingRoll.kind,'family');
+  rollPending(s,'player-1',[4]);assert.equal(s.players[0].cash,Math.round((START.cash+DESTINY_RULES.D10.gift*9)*100)/100);assert.equal(s.phase,'draw','擲完才繼續抽經過家鄉的機會卡');
+  const t=game(2,{autoDice:false},['D10','D01']);at(t,31);rollDice(t,[1,0]);rollPending(t,'player-1',[1]);assert.equal(t.players[0].cash,Math.round((START.cash-DESTINY_RULES.D10.trouble*9)*100)/100);
 });
 test('有車時每個轉輪的 1/2/3 視為 4/5/6，0 和 4–6 不變',()=>{
   const s=game();const p=at(s,1);p.owns.car=true;
@@ -104,11 +107,12 @@ test('醫生：停留 2 回合後擲骰 ≥ 3 錄取',()=>{
   endTurn(s);rollDice(s,[0,0]);endTurn(s);
   assert.equal(s.phase,'exam');takeExam(s,3);assert.equal(p.jobId,'J09');assert.equal(s.phase,'roll');
 });
-test('應考失敗：工作卡洗回牌堆；人脈王擲骰 +1；學習天才少等一回合',()=>{
+test('應考失敗：工作卡洗回牌堆；賭徒狂熱擲骰 +1；學習天才車禍少休養一回合，受訓時間不變',()=>{
   const s=game(2,{},['D01','D02']);const p=s.players[0];p.training={jobId:'J08',need:4};s.phase='exam';
   takeExam(s,3);assert.equal(p.jobId,null);assert.ok(chanceDeck(s).some(c=>c.id==='J08'));
-  const t=game(2,{},['D05','D01']);t.players[0].training={jobId:'J08',need:4};t.phase='exam';takeExam(t,3);assert.equal(t.players[0].jobId,'J08');
-  const u=game(2,{},['D02','D01']);offer(u,'J09');resolveChoice(u,'player-1',0);assert.equal(u.players[0].waitTurns,1);
+  const t=game(2,{},['D11','D01']);t.players[0].training={jobId:'J08',need:4};t.phase='exam';takeExam(t,3);assert.equal(t.players[0].jobId,'J08');
+  const u=game(2,{},['D02','D01']);offer(u,'J09');resolveChoice(u,'player-1',0);assert.equal(u.players[0].waitTurns,2);
+  const v=game(2,{},['D02','D01']);draw(v,'loss','L04');assert.equal(v.players[0].waitTurns,0);
 });
 test('付學費的工作：先付錢，當場擲骰；現金不足不能選',()=>{
   const s=game();assert.equal(offer(s,'J04')[0].affordable,false);
@@ -128,8 +132,9 @@ test('買車：全額或貸款（頭期 20%、車貸明牌）；車迷八折；�
   const loan=p.debts.find(d=>d.type==='auto');assert.equal(loan.public,true);assert.equal(loan.balance,o.loan);
   assert.throws(()=>buyCar(s,'player-1','cash'),/已經有車/);
   const t=game(2,{},['D08','D01']);assert.equal(carOffer(t,t.players[0]).price,carOffer(t,t.players[1]).price*.8);
-  const u=game();u.phase='manage';const q=u.players[0];q.cash=100;const before=netWorth(q);buyCar(u,'player-1','cash');
+  const u=game(2,{},['D01','D02']);u.phase='manage';const q=u.players[0];q.cash=100;const before=netWorth(q);buyCar(u,'player-1','cash');
   assert.ok(netWorth(q)<before&&netWorth(q)>before-carOffer(u,u.players[1]).price);
+  const w=game(2,{},['D08','D01']);w.phase='manage';const c=w.players[0];c.cash=100;const nw=netWorth(c);buyCar(w,'player-1','cash');assert.equal(netWorth(c),nw,'車迷：車子不折舊，淨資產不變');
 });
 test('車貸需通過銀行審核：每季還款超過薪水 50% 不核貸',()=>{
   const s=game();s.phase='manage';const p=s.players[0];p.cash=30;p.debts.push({id:'card-9',type:'card',name:'卡債',balance:20,rate:15,payment:3});assert.throws(()=>buyCar(s,'player-1','loan'),/核貸/);
@@ -197,7 +202,7 @@ test('所有卡片都能抽出並結算，現金為負時仍能選擇不花錢�
 test('存檔可以匯出與匯入；舊版存檔會被拒絕',()=>{
   const s=game();at(s,1);rollDice(s,[1,2]);const t=importGame(exportGame(s));
   assert.equal(t.players[0].position,4);assert.throws(()=>importGame('{"version":3,"game":"life","players":[],"economy":{}}'),/格式/);
-  assert.equal(DESTINIES.length,9);assert.ok(!DESTINIES.some(d=>d.id==='D03'),'幸運星已刪除');
+  assert.equal(DESTINIES.length,12);assert.ok(!DESTINIES.some(d=>d.id==='D03'),'幸運星已刪除');
 });
 test('開局先輪流抽天命卡：一人一張不重複，抽完才開始第一季',()=>{
   const s=createGame({players:[{name:'A'},{name:'B'},{name:'C'}],seed:3});

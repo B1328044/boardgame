@@ -110,8 +110,6 @@ function render(){
   $('#lobby-btn').hidden=!inGame;$('#round-badge').hidden=!inGame;$('#close-btn').hidden=!host;
   if(!host){view.innerHTML=startScreen();return}
   if(!pub){view.innerHTML='<div class="empty-state gap-top">載入房間中…</div>';return}
-  // 個人版遊戲中：地圖當整個畫面的背景，其他方塊浮在上面（樣式在 online.css 的 body.host-game）。
-  document.body.classList.toggle('host-game',!!inGame&&CFG.mode==='personal');
   view.innerHTML=inGame?gameScreen():lobbyScreen();
   if(inGame)placePawns();
   if($('#log-dialog')?.open)fillLogDialog();
@@ -182,23 +180,6 @@ function placeIsoPawns(wrap,g,movingId){
   if(hostIso.el.parentNode!==wrap)wrap.prepend(hostIso.el);
   const pawns=g.players.filter(p=>!p.bankrupt).map(p=>({id:p.id,key:shownPos.get(p.id)??posKey(p),color:COLORS[p.color],icon:p.icon,name:p.name,current:p.id===g.currentId,moving:p.id===movingId}));
   hostIso.render({tiles:{main:g.tiles,highway:g.highway.tiles,abroad:g.abroad.tiles},pawns,activeKey:movingId?pawns.find(p=>p.id===movingId)?.key:null});
-  followCamera(wrap,g,movingId,pawns);
-}
-// 鏡頭跟著目前玩家（走路時跟著每一步）：走路時收起中間的彈窗，玩家在畫面正中間；
-// 有彈窗時把玩家放在彈窗正下方，避免被蓋住。只在焦點改變時才移動鏡頭。
-let focusSig='';
-function followCamera(wrap,g,movingId,pawns){
-  if(!document.body.classList.contains('host-game'))return;
-  // 拉霸還在轉的時候（walk 還沒開始）照常顯示彈窗，棋子真的開始走才收起來。
-  if(movingId&&!(walk&&Date.now()>=walk.start))movingId=null;
-  wrap.classList.toggle('walking',!!movingId);
-  const who=movingId||g.currentId,key=pawns.find(p=>p.id===who)?.key;if(!key)return;
-  const box=wrap.querySelector('.board-center'),wr=wrap.getBoundingClientRect();
-  const popup=!movingId&&box&&box.getClientRects().length>0&&box.innerHTML.trim()!=='';
-  const y=popup?Math.min(wr.height-140,box.getBoundingClientRect().bottom-wr.top+90):null;
-  const sig=`${key}|${popup?Math.round(y/20):'c'}|${Math.round(wr.width)}x${Math.round(wr.height)}`;
-  if(sig===focusSig)return;focusSig=sig;
-  hostIso.follow(key,{y,ms:movingId?STEP_MS*.9:700});
 }
 function placePawns(movingId=walk?.playerId){
   const isoWrap=$('#board.iso-wrap');if(isoWrap&&pub?.game)return placeIsoPawns(isoWrap,pub.game,movingId);
@@ -227,6 +208,8 @@ function hostSounds(prev,next,logBefore){
   const ck=g.card?(g.card.seq?`seq-${g.card.seq}`:`${g.round}-${g.turnIndex}-${g.card.id}`):null;
   // 天命卡揭曉也播翻牌音效。
   const dk=g.destinyReveal?.seq??null;if(dk!==null&&dk!==pg.destinyReveal?.seq)Sound.play('flip');
+  const ak=g.awaken?.seq??null;if(ak!==null&&ak!==pg.awaken?.seq)Sound.play('awaken');
+  if(g.phase==='choice'&&g.choiceKind==='gamble'&&!(pg.phase==='choice'&&pg.choiceKind==='gamble'))Sound.play('gamble');
   const newCard=ck&&ck!==soundCardKey;
   if(newCard){Sound.play('flip');Sound.play(g.card.sound||g.card.type)}
   soundCardKey=ck;
@@ -276,11 +259,21 @@ function fillLogDialog(){
 function centerHtml(g,cur,rolling){
   if(pub.status!=='playing')return winnerCard(g);
   const reveal=g.destinyReveal;
+  // 天命覺醒：大螢幕停留 DESTINY_MS，有特效。
+  const aw=g.awaken;
+  if(aw&&(!awakenShownAt.has(aw.seq)||Date.now()-awakenShownAt.get(aw.seq)<DESTINY_MS)){
+    const fresh=!awakenShownAt.has(aw.seq);if(fresh){awakenShownAt.set(aw.seq,Date.now());setTimeout(render,DESTINY_MS+50)}
+    return `<div class="card-scene ${fresh?'card-reveal':''} scope-destiny"><p class="card-hint">✨ 天命覺醒 · ${h(aw.name)}</p><div class="revealed-card destiny-card awaken-card"><span class="revealed-symbol big">${aw.icon}</span><h3>${h(aw.destiny)} → ${h(aw.awaken)}</h3><p class="revealed-desc">${h(aw.effect)}</p></div></div>`;
+  }
+  if(g.phase==='destiny'&&g.destinyOffer&&!(reveal&&destinyShownAt.has(reveal.seq)&&Date.now()-destinyShownAt.get(reveal.seq)<DESTINY_MS)&&!(reveal&&!destinyShownAt.has(reveal.seq))){
+    const who=g.players.find(p=>p.id===g.destinyOffer.playerId);
+    return `<div class="card-scene scope-destiny destiny-offer-scene"><p class="card-hint">開局 · ${h(who?.name||'')} 從 ${g.destinyOffer.options.length} 張天命卡選 1 張</p><div class="destiny-offer">${g.destinyOffer.options.map(d=>`<div class="revealed-card destiny-card"><span class="revealed-symbol big">${d.icon}</span><h3>${h(d.name)}</h3><span class="revealed-desc destiny-flavor">${h(d.flavor)}</span>${destinyLines(d)}</div>`).join('')}</div><p class="card-instruction">${who?.isBot?'🤖 Bot 正在挑…':'請在自己的手機上選'}</p></div>`;
+  }
   if(g.phase==='destiny'||(g.round===1&&g.phase==='roll'&&reveal&&!g.dice&&Date.now()-(destinyShownAt.get(reveal.seq)||Date.now())<DESTINY_MS)){
     const fresh=reveal&&!destinyShownAt.has(reveal.seq);if(fresh){destinyShownAt.set(reveal.seq,Date.now());setTimeout(render,DESTINY_MS+50)}
     const who=reveal?g.players.find(p=>p.id===reveal.playerId):null;
-    const card=reveal&&Date.now()-destinyShownAt.get(reveal.seq)<DESTINY_MS?`<div class="card-scene ${fresh?'card-reveal':''} scope-destiny"><p class="card-hint">${h(who?.name||'')} 抽到的天命卡</p><div class="revealed-card"><span class="revealed-symbol">${reveal.icon}</span><h3>${h(reveal.name)}</h3><p class="revealed-desc">${h(reveal.desc)}</p></div></div>`:'';
-    return card||`<div class="center-icon">🎴</div><h3>${h(cur?.name||'')}</h3><p>抽天命卡</p><p class="muted small">${cur?.isBot?'🤖 Bot 自動抽卡':'請在自己的手機上點「抽天命卡」'}</p>`;
+    const card=reveal&&Date.now()-destinyShownAt.get(reveal.seq)<DESTINY_MS?`<div class="card-scene ${fresh?'card-reveal':''} scope-destiny"><p class="card-hint">${h(who?.name||'')} ${reveal.extra?'多選了一張天命（天命加持）':'選了天命卡'}</p><div class="revealed-card destiny-card"><span class="revealed-symbol big">${reveal.icon}</span><h3>${h(reveal.name)}</h3><span class="revealed-desc destiny-flavor">${h(reveal.flavor)}</span>${destinyLines(reveal)}</div></div>`:'';
+    return card||`<div class="center-icon">🎴</div><h3>${h(cur?.name||'')}</h3><p>選天命卡</p><p class="muted small">${cur?.isBot?'🤖 Bot 自動選':'請在自己的手機上選'}</p>`;
   }
   // 擲骰：剛擲出的骰子在大螢幕停留 DICE_SHOW_MS（前段是轉動動畫）；等人擲骰時顯示要擲什麼。
   const lr=g.lastRoll;
@@ -291,6 +284,8 @@ function centerHtml(g,cur,rolling){
   if(g.phase==='dice'&&g.pendingRoll){const r=g.pendingRoll,who=g.players.find(p=>p.id===r.playerId);return `<div class="card-scene scope-dice"><p class="card-hint">🎲 輪到 ${h(r.name)} 擲骰</p><div class="revealed-card"><h3>${h(r.label)}</h3>${diceRowHtml(Array(r.dice).fill(0),false)}<p class="result-line">${who?.isBot?'🤖 Bot 擲骰中…':'請在自己的手機上按「擲骰」'}</p></div></div>`}
   if(g.phase==='exam'&&cur?.training)return `<div class="center-icon">📚</div><h3>${h(cur.name)} 準備應考</h3><p>「${h(cur.training.name)}」：擲骰 ≥ ${cur.training.need} 錄取</p>`;
   if(g.phase==='skip')return `<div class="center-icon">${/出海/.test(g.skipReason)?'🚢':/受訓|準備/.test(g.skipReason)?'📚':/國外/.test(g.skipReason)?'🌍':'🩹'}</div><h3>${h(cur?.name||'')}：${h(g.skipReason||'暫停')}</h3><p>這回合無法移動，本季收支照常結算。</p>`;
+  if(g.phase==='choice'&&g.choiceKind==='gamble')return `<div class="center-icon">🎲</div><h3>${h(cur.name)} 賭癮發作</h3><p>正在押大還是押小…（7 莊家通殺）</p>`;
+  if(g.phase==='choice'&&g.choiceKind==='pick')return `<div class="center-icon">🃏</div><h3>${h(cur.name)} 的天命發動</h3><p>翻開好幾張卡，正在挑一張…</p>`;
   if(g.phase==='choice'&&g.choiceKind==='airport')return `<div class="center-icon">✈️</div><h3>${h(cur.name)} 到了機場</h3><p>正在考慮要不要出國…</p>`;
   if(g.phase==='choice'&&g.choiceKind==='lottery')return `<div class="center-icon">🎰</div><h3>${h(cur.name)} 經過彩券行</h3><p>正在考慮要不要買彩券…（每張 ${m(g.lottery.price)}）</p><p class="lottery-pool">累積彩金 ${m(g.lottery.pool)}</p>`;
   const lot=g.lottery?.last;
@@ -301,7 +296,13 @@ function centerHtml(g,cur,rolling){
   const reels=g.reels||[0,0],boosted=g.effReels&&g.reels&&g.effReels.some((v,k)=>v!==g.reels[k]);
   return `<div class="center-icon">⌁</div><h3>${h(cur?.name||'')}</h3><p>${h(PHASE_TEXT[g.phase]||'')}</p><div class="slot-machine ${rolling?'is-rolling':''}">${reels.map(v=>`<span class="slot-reel"><span class="slot-strip"><strong class="slot-cell">${rolling?'?':v}</strong></span></span>`).join('')}</div><div class="slot-total">${g.dice===null?(cur?.track==='abroad'?'國外只用第一個轉輪':cur?.car?'有車：1–3 視為 4–6':'等待拉霸'):g.dice===0?'原地停留':`前進 ${g.dice} 格${boosted&&!rolling?`（有車 ${g.effReels.join('+')}）`:''}`}</div><small>經過家鄉抽一張機會卡</small>`;
 }
-const DESTINY_MS=2600,destinyShownAt=new Map(),DICE_SHOW_MS=3000;
+const DESTINY_MS=2600,destinyShownAt=new Map(),awakenShownAt=new Map(),DICE_SHOW_MS=3000;
+// 天命卡的強項／代價／覺醒（含覺醒進度）。
+function destinyLines(d){
+  const prog=d.awakened?'<span class="destiny-awake">✨ 已覺醒</span>':d.progress?`<span class="destiny-prog"><i style="width:${Math.round(100*d.progress/d.need)}%"></i></span><small>${d.progress}／${d.need}</small>`:'';
+  return `<span class="destiny-lines"><span class="dl perk"><b>強項</b>${h(d.perk)}</span><span class="dl cost"><b>代價</b>${h(d.cost)}</span><span class="dl awaken ${d.awakened?'on':''}"><b>覺醒「${h(d.awaken.name)}」</b>${h(d.awaken.goal)} → ${h(d.awaken.effect)}${prog?`<span class="dl-prog">${prog}</span>`:''}</span></span>`;
+}
+const destinyTag=(d,extra)=>`<span class="pub-tag destiny ${d.awakened?'awake':''}" title="${h(d.name)}${extra?'（加持）':''}\n強項：${h(d.perk)}\n代價：${h(d.cost)}\n覺醒「${h(d.awaken.name)}」：${h(d.awaken.goal)}（${d.progress}／${d.need}）">${d.icon} ${h(d.name)}${extra?'（加持）':''}${d.awakened?' ✨':` ${d.progress}／${d.need}`}</span>`;
 function gameScreen(){
   const g=pub.game,cur=g.players.find(p=>p.id===g.currentId),finished=pub.status!=='playing',roles=pub.variant==='roles';
   $('#round-number').textContent=String(g.round).padStart(2,'0');$('#round-limit').textContent=`／${g.maxRounds} 季`;
@@ -310,7 +311,7 @@ function gameScreen(){
   // 新動態提到的玩家，在右側進度列短暫亮起。
   const f=freshStyle(),newText=f.on?g.log.slice(0,fresh.count).join(' '):'';
   const players=g.players.map(p=>{const ping=newText&&newText.includes(p.name);
-    const tags=[p.destiny?`<span class="pub-tag" title="${h(p.destiny.name)}：${h(p.destiny.desc)}">${p.destiny.icon} ${h(p.destiny.name)}</span>`:'',...(p.extraDestinies||[]).map(d=>`<span class="pub-tag">${d.icon} ${h(d.name)}（加持）</span>`),p.handCount?`<span class="pub-tag hand">🂠 手牌 ${p.handCount}</span>`:'',p.car?'<span class="pub-tag">🚗 有車</span>':'',p.house?'<span class="pub-tag">🏠 有房</span>':'',p.training?`<span class="pub-tag">📚 受訓：${h(p.training.name)}</span>`:'',...p.publicDebts.map(d=>`<span class="pub-tag debt">${h(d.name)} ${m(d.balance)}</span>`),...(p.assets||[]).map(a=>`<span class="pub-tag asset">${a.icon} ${h(a.name)}</span>`)].filter(Boolean).join('');
+    const tags=[p.destiny?destinyTag(p.destiny):'',...(p.extraDestinies||[]).map(d=>destinyTag(d,true)),p.handCount?(p.openHand?`<span class="pub-tag hand" title="消息靈通（大嘴巴）：手牌是明牌">📢 ${p.openHand.map(x=>`${x.icon}${h(x.name)}`).join('、')}</span>`:`<span class="pub-tag hand">🂠 手牌 ${p.handCount}</span>`):'',p.car?'<span class="pub-tag">🚗 有車</span>':'',p.house?'<span class="pub-tag">🏠 有房</span>':'',p.training?`<span class="pub-tag">📚 受訓：${h(p.training.name)}</span>`:'',...p.publicDebts.map(d=>`<span class="pub-tag debt">${h(d.name)} ${m(d.balance)}</span>`),...(p.assets||[]).map(a=>`<span class="pub-tag asset">${a.icon} ${h(a.name)}</span>`)].filter(Boolean).join('');
     return `<div class="pub-player ${p.id===g.currentId?'current':''} ${p.bankrupt?'bankrupt':''} ${ping?'ping':''}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}"><span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · ${whereText(p)}${p.bankrupt?' · 已破產':p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}</small>${tags?`<span class="pub-tags">${tags}</span>`:''}<i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`}).join('');
   const e=g.economy,econPing=f.on&&/季結算|市場事件/.test(newText);
   return `<div class="host-stage">

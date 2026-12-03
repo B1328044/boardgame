@@ -2,8 +2,8 @@
 // 低：幾乎隨機，或只偏好一種選擇（隨機派／賭徒／保守派）
 // 中：想照最佳策略走，但估算有誤差、常常失誤
 // 高：幾乎不失誤地執行最佳策略
-import {ABROAD_CARDS,INSURANCE,INTERACT,diceOdds,LOTTERY,CAR} from './data.js';
-import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue,hasDestiny,handCardBlock,movementPath,tileAt,ticketPrice,netWorth} from './engine.js';
+import {ABROAD_CARDS,INSURANCE,INTERACT,diceOdds,LOTTERY,CAR,FORTUNE_CARDS} from './data.js';
+import {chanceOptions,cardById,isJobCard,jobOf,roleById,baseSalary,totalDebt,computeQuarter,carOffer,canBuyHouse,housePlan,examTarget,goalProgress,activeAlliance,val,assetPlan,assetFactor,jobById,expandInfo,assetValue,hasDestiny,handCardBlock,movementPath,tileAt,ticketPrice,netWorth,awakened,destinyOffer,destinyById} from './engine.js';
 
 export const BOT_LEVELS={
   low:{label:'低',desc:'幾乎隨機，或只偏好一種選擇'},
@@ -103,7 +103,7 @@ function jobNet(p,job){
 export function jobValue(s,p,job){
   const c=job.cond||{},{need,bonus}=c.dice?examTarget(p,job):{need:0,bonus:0};
   const prob=c.dice?Math.max(0,Math.min(1,(7-(need-bonus))/6)):1;
-  const wait=Math.max(0,(c.wait||0)-(hasDestiny(p,'D02')?1:0));
+  const wait=c.wait||0;
   const gain=jobNet(p,job)-jobNet(p,jobOf(p));
   return prob*gain*Math.max(0,horizon(s)-wait-(c.wait?1:0))-(c.cost||0)-wait*TURN_VALUE;
 }
@@ -134,6 +134,13 @@ export function botChoice(s,p,rng=Math.random){
   const bot=p.bot||{level:'high'},pc=s.pendingChoice,card=pc.cardId?cardById(pc.cardId):null;
   const all=chanceOptions(s,p,card),opts=all.filter(o=>o.affordable),key=k=>opts.find(o=>o.key===k);
   if(pc.kind==='lottery')return lotteryChoice(s,p,opts,bot,rng);
+  if(pc.kind==='gamble'){
+    // 賭徒狂熱：被迫時隨便押；覺醒後只有低難度的賭徒派還會繼續賭。
+    const skip=key('skip');
+    if(skip&&!(bot.level==='low'&&bot.style!=='cautious'&&rng()<.6))return skip.index;
+    return (rng()<.5?key('big'):key('small')).index;
+  }
+  if(pc.kind==='pick')return pickChoice(s,p,opts,bot,rng);
   if(pc.kind==='fortune')return fortuneChoice(s,p,card,opts,bot,rng);
   if(pc.kind==='ward'){
     if(bot.level==='low')return (bot.style==='random'?pick(rng,opts):key(bot.style==='gambler'?'accept':'ward')).index;
@@ -144,6 +151,8 @@ export function botChoice(s,p,rng=Math.random){
     const fly=key('fly');if(!fly)return key('stay').index;
     if(bot.level==='low')return bot.style==='gambler'?fly.index:bot.style==='cautious'?key('stay').index:pick(rng,opts).index;
     if(bot.level==='mid'&&rng()<MID.randomChoice)return pick(rng,opts).index;
+    // 工作卡版還在找好工作時，出國會錯過家鄉的工作卡。
+    if(p.variant!=='roles'&&jobOf(p).salary<20&&!p.training)return key('stay').index;
     let v=tripValue(s,p)-fly.stake;
     if(bot.level==='mid')v+=(rng()*2-1)*MID.evNoise*6;
     return v>0&&p.cash-fly.stake>=bufferOf(p)?fly.index:key('stay').index;
@@ -184,6 +193,54 @@ export function botChoice(s,p,rng=Math.random){
   return (best?.ev>0?best.o:opts.find(o=>o.stake===0)??opts.at(-1)).index;
 }
 
+// 抽 N 選 1（人脈王、消息靈通、旅行家）：估每張卡的價值挑最高的。
+export function pickValue(s,p,cardId){
+  const card=cardById(cardId),kind=s.pendingChoice?.drawKind;
+  if(kind==='abroad')return abroadCardValue(s,p,card);
+  if(kind==='fortune'){
+    if(card.kind==='hold')return handValue(s,p,card.id);
+    if(card.cash)return val(card.cash,p.roleId);
+    if(card.cashAll)return card.cashAll;
+    if(card.id==='F02')return 4;
+    return 1;
+  }
+  // 機會卡：暫時把待選的卡當成抽到的卡，算最好的選項期望值。
+  const saved=s.pendingChoice;
+  s.pendingChoice={kind:isJobCard(card)?'job':'chance',cardId,playerId:p.id};
+  try{
+    if(isJobCard(card))return Math.max(0,jobValue(s,p,card));
+    // 用自己真的會選的那個選項估值（和平常抽到時的決策一致，不會專挑高風險的卡）。
+    const opts=chanceOptions(s,p,card),i=botChoice(s,p,()=>.5),o=opts[i];
+    return o?optionEV(s,p,o):0;
+  } catch{return 0}
+  finally{s.pendingChoice=saved}
+}
+function pickChoice(s,p,opts,bot,rng){
+  if(bot.level==='low')return pick(rng,opts).index;
+  let best=null;
+  for(const o of opts){let v=pickValue(s,p,o.cardId);if(bot.level==='mid')v+=(rng()*2-1)*MID.evNoise*4;if(!best||v>best.v)best={o,v}}
+  return best.o.index;
+}
+// 天命卡三選一：粗估每張的強弱，再看自己的處境加減分。
+const DESTINY_PICK={D01:1,D02:1,D04:1,D05:1,D06:1.05,D07:.95,D08:1,D09:1,D10:1,D11:.95,D12:1,D13:1};
+export function destinyPickValue(s,p,id){
+  let v=DESTINY_PICK[id]??1;
+  const r=p.variant==='roles'?roleById(p.roleId):null;
+  if(id==='D08'&&r?.goal.type==='car')v+=.15;
+  if(id==='D09'&&!p.debts.some(d=>d.type==='student'))v-=.05;
+  if(id==='D11'&&p.bot?.style==='gambler')v+=.5;
+  if(id==='D11'&&p.bot?.style==='cautious')v-=.5;
+  return v;
+}
+export function botDestinyPick(s,p,rng=Math.random){
+  const opts=destinyOffer(s)?.options??[];
+  if(!opts.length)return undefined;
+  const bot=p.bot||{level:'high'};
+  if(bot.level==='low'&&bot.style==='random')return pick(rng,opts);
+  let best=null;
+  for(const id of opts){let v=destinyPickValue(s,p,id)+(bot.level==='high'?0:(rng()*2-1)*(bot.level==='mid'?.1:.3));if(!best||v>best.v)best={id,v}}
+  return best.id;
+}
 /* ---------- 彩券、好運卡與手牌 ---------- */
 // 每張彩券的期望獎金：頭獎 1/216 × 彩金＋二獎 5/216 ×＋三獎 24/216 ×。
 export const lotteryEV=s=>((s.lottery?.pool??LOTTERY.start)+5*LOTTERY.second+24*LOTTERY.third)/216;
@@ -200,8 +257,6 @@ function lotteryChoice(s,p,opts,bot,rng){
   if(lotteryEV(s)<=LOTTERY.price)return opts[0].index;
   return upTo(Math.floor(Math.max(0,cash-buffer*2)/LOTTERY.price)).index;
 }
-// 天命卡的粗估強弱（模擬的勝率倍數）；學霸開局效果已經用掉，換過來沒有用。
-const DESTINY_VALUE={D01:1.2,D02:1,D04:1,D05:.9,D06:1.05,D07:.85,D08:.95,D09:.8,D10:1};
 // 手牌的粗估價值（萬元），用來決定手牌滿時丟哪張。
 export function handValue(s,p,cardId){
   if(cardId==='F04')return Math.max(1,tripValue(s,p)+ticketPrice(s,p));
@@ -217,10 +272,16 @@ function fortuneChoice(s,p,card,opts,bot,rng){
   if(opts.length===1)return opts[0].index;
   if(bot.level==='low'&&bot.style==='random')return pick(rng,opts).index;
   if(card.id==='F09'){
-    const mine=DESTINY_VALUE[p.destinyId]??1;
+    const dv=(x,id)=>id?destinyPickValue(s,p,id)+(x.destinyState?.[id]?.awakened?.1:0)-(id==='D09'?.1:0):0,mine=dv(p,p.destinyId);
     let best=opts.find(o=>o.key==='pass'),bv=mine+(bot.level==='mid'?(rng()*2-1)*.1:0);
-    for(const o of opts.filter(o=>o.targetId)){const t=playerOf(s,o.targetId),v=(DESTINY_VALUE[t.destinyId]??1)+.02*goalProgress(s,t);if(v>bv+.05){best=o;bv=v}}
+    for(const o of opts.filter(o=>o.targetId)){const t=playerOf(s,o.targetId),v=dv(t,t.destinyId)+.02*goalProgress(s,t);if(v>bv+.05){best=o;bv=v}}
     return best.index;
+  }
+  if(card.id==='F02'){
+    const ds=opts.filter(o=>o.key==='destiny');
+    if(!ds.length||bot.level==='low')return (bot.level==='low'?pick(rng,opts):opts.find(o=>o.key==='take')).index;
+    const best=[...ds].sort((a,b)=>destinyPickValue(s,p,b.destinyId)-destinyPickValue(s,p,a.destinyId))[0];
+    return (destinyPickValue(s,p,best.destinyId)>=.95?best:opts.find(o=>o.key==='take')).index;
   }
   const keep=opts.find(o=>o.key==='keep');if(keep)return keep.index;
   // 手牌滿了：丟掉價值最低的那張（如果新卡比較好）。

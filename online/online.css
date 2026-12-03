@@ -281,30 +281,15 @@ body.turn-flash::after{content:'';position:fixed;inset:0;pointer-events:none;z-i
 
 .pub-tag.hand{background:#fdf3d9;color:#8c6512;border-color:#efdca8}
 
-/* ---------- 大螢幕（個人版）：地圖當整個畫面的背景，其他方塊浮在地圖上 ---------- */
-body.host-game{overflow:hidden;background:#0f1d27}
-.host-game .app-shell{max-width:none;padding:0}
-.host-game .topbar{position:fixed;top:0;left:0;right:0;z-index:30;min-height:0;padding:10px 22px;background:#fffffff2;border-bottom:0;box-shadow:0 8px 24px #0006}
-.host-game .topbar .round-badge{width:64px;height:64px}
-.host-game .topbar .round-badge strong{font-size:24px}
-.host-game .host-board{position:fixed;inset:0;z-index:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.host-game .host-board .panel-title{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:12;margin:0;padding:8px 14px;border-radius:30px;background:#0f1d27d9;box-shadow:0 8px 24px #0006}
-.host-game .host-board .panel-title h2{display:none}
-.host-game .host-board .legend{color:#d6e6e3;font-size:12px;gap:14px}
-.host-game #board.iso-wrap{position:fixed;inset:0;height:auto;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 48%,#1f3a47 0%,#13252f 55%,#0a141b 100%)}
-.host-game .iso-cam{right:auto;left:calc(50% + 300px);bottom:12px;flex-direction:row;z-index:12}
-.host-game .host-stage{position:relative;z-index:10;padding:104px 18px 0;pointer-events:none;gap:12px}
-.host-game .host-stage .ticker,.host-game .host-left>*,.host-game .host-right>*{pointer-events:auto}
-.host-game .ticker,.host-game .host-left,.host-game .host-right{position:relative;z-index:3}
-.host-game .host-cols{grid-template-columns:280px minmax(0,1fr) 320px;margin-top:8px}
-.host-game .host-left .panel,.host-game .host-right .panel{background:#fffffff2;box-shadow:0 14px 36px #0008;border-color:#ffffff40}
-.host-game .host-left{max-height:calc(100vh - 200px);overflow:auto;padding:8px;margin:-8px}
-.host-game .host-right{max-height:calc(100vh - 200px);overflow:auto}
-/* 深色方塊（跑馬燈、本回合）後面墊一圈白色底板，在深色地圖上才看得清楚 */
-.host-game .ticker,.host-game .host-left .turn-panel{box-shadow:0 0 0 8px #fffffff2,0 16px 40px #0009;border-color:transparent}
-.host-game .host-left .turn-panel{background:#142835}
-/* 事件彈窗：畫面正中間；棋子走路時收起來 */
-.host-game .iso-wrap .board-center{position:fixed;top:47%;left:50%;transform:translate(-50%,-50%);zoom:1;width:min(460px,calc(100vw - 680px));max-height:56vh;z-index:5;border-radius:18px;box-shadow:0 24px 60px #000a;padding:22px}
-.host-game .iso-wrap .board-center h3{font-size:28px}
-.host-game .iso-wrap.walking .board-center{display:none}
-@media(max-width:1200px){.host-game .host-cols{grid-template-columns:240px minmax(0,1fr) 260px}.host-game .iso-wrap .board-center{width:min(420px,calc(100vw - 560px))}.host-game .host-left .rules-mini{display:none}}
+/* ---------- 天命卡（大螢幕標籤與三選一、手機選卡） ---------- */
+.pub-tag.destiny{background:#f1ebfb;color:#5b3d8f}
+.pub-tag.destiny.awake{background:linear-gradient(90deg,#fff3cf,#f3e8ff);color:#7a5416;box-shadow:0 0 0 1px #e3c46f inset,0 0 8px #f2cf6a88}
+.host-stage .destiny-offer .revealed-card{max-width:240px;padding:10px}
+.host-stage .destiny-offer-scene{width:100%}
+.phone-destiny{display:flex;flex-direction:column;gap:10px}
+.phone-destiny .revealed-card{width:100%;max-width:none;max-height:none;text-align:left;cursor:pointer;border:2px solid #cdb6e6;background:radial-gradient(120% 70% at 50% 0%,#f6efff 0,#fffef8 55%)}
+.phone-destiny .revealed-card h3{display:flex;align-items:center;gap:8px;margin:0 0 4px}
+.phone-destiny .revealed-card h3 span{font-size:24px}
+.phone-destiny .pick-cta{display:block;text-align:center;margin-top:6px}
+.phone-gamble .gamble-stake{font-size:28px;font-weight:900;color:#b0413e;text-align:center;margin:4px 0}
+.held-card p{white-space:pre-line}.awaken-line{background:linear-gradient(90deg,#fff3cf,#f3e8ff);border-color:#e3c46f}

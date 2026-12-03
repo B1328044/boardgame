@@ -4,7 +4,8 @@ import {ASSET_CARDS,ECONOMY} from './data.js';
 import {createGame,drawEvent,resolveChoice,chanceOptions,chanceDeck,cardById,computeQuarter,settleRound,netWorth,jobOf,assetFactor,expandAsset,expandInfo,sellAsset,ticketPrice} from './engine.js';
 import {botChoice,botManageStep} from './bot.js';
 
-const game=(variant='jobs',n=2)=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,...(variant==='roles'?{roleId:'office'}:{})})),seed:7,dealDestinies:true,variant});
+// 天命固定成不影響資產與擲骰的車迷、旅行家，數字才好驗證。
+const game=(variant='jobs',n=2)=>createGame({players:Array.from({length:n},(_,i)=>({name:`P${i+1}`,destinyId:['D08','D07','D02','D09'][i],...(variant==='roles'?{roleId:'office'}:{})})),seed:7,dealDestinies:true,variant});
 const pick=(s,cardId,key)=>{
   s.turnIndex=0;s.queue=[{kind:'chance'}];s.phase='draw';drawEvent(s,cardId);
   const p=s.players[0],o=chanceOptions(s,p,cardById(cardId)).find(x=>x.key===key);

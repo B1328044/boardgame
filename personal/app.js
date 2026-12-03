@@ -1,7 +1,7 @@
 import {TIERS,ROLES,START,GOAL,BASE_JOB,JOBS,DESTINIES,BOARD,HIGHWAY,ABROAD,CAR,FORTUNE_CARDS,MARKET_EVENTS,CHANCE_CARDS,LOSS_CARDS,ABROAD_CARDS,CENTRAL_BANK_RULES,INSURANCE,FATIGUE,OVERTIME,ECON_TILES,ASSET_CARDS,LOTTERY,HAND_LIMIT} from './data.js';
-import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,housePlan,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,tierById,tileAt,nodeKey,tileLabel,ticketPrice,jobConditionText,examTarget,val,exportGame,importGame,economyRegime,respond,responder,respondOptions,quarterlyPayments,isAssetCard,assetFactor,assetPlan,assetPlanText,assetIncome,assetValue,expandInfo,expandAsset,sellAsset,planAvailable,useHandCard,handCardBlock,destinyIds,rollPending,roller} from './engine.js';
+import {VARIANTS,createGame,drawDestiny,rollDice,drawEvent,resolveChoice,takeExam,endTurn,setOvertime,setHighway,repayDebt,borrow,buyCar,carOffer,buyHouse,canBuyHouse,housePlan,computeQuarter,totalDebt,netWorth,debtRate,creditLimit,creditUsed,goalProgress,goalText,chanceOptions,cardById,isJobCard,jobOf,jobById,roleById,destinyById,tierById,tileAt,nodeKey,tileLabel,ticketPrice,jobConditionText,examTarget,val,exportGame,importGame,economyRegime,respond,responder,respondOptions,quarterlyPayments,isAssetCard,assetFactor,assetPlan,assetPlanText,assetIncome,assetValue,expandInfo,expandAsset,sellAsset,planAvailable,useHandCard,handCardBlock,destinyIds,rollPending,roller,destinyOffer,destinyStatus,burnoutOf,handLimit,openHand,gambleStake} from './engine.js';
 import {syncInfo,isNewerGame} from './sync.js';
-import {BOT_LEVELS,LOW_STYLES,makeBot,botLabel,botChoice,botRespond,botManageStep,botRollStep} from './bot.js';
+import {BOT_LEVELS,LOW_STYLES,makeBot,botLabel,botChoice,botRespond,botManageStep,botRollStep,botDestinyPick} from './bot.js';
 import {createIsoBoard,TABLE_SLOTS} from './iso.js';
 
 // 同一份程式有兩種玩法：?v=jobs（A 工作卡版，預設）與 ?v=roles（B 角色版），兩種對局分開儲存。
@@ -144,6 +144,21 @@ function destinyReveal(){
   if(!early||key===dismissedDestinyKey)return null;
   return {key,drawer:state.players.find(p=>p.id===d.playerId),card:destinyById(d.destinyId)};
 }
+// 天命卡的內容：強項、代價、覺醒（有玩家時附上覺醒進度）。
+function destinyBody(d,p){
+  const st=p?destinyStatus(p,d.id):null;
+  const prog=st?(st.awakened?`<span class="destiny-awake">✨ 已覺醒</span>`:`<span class="destiny-prog"><i style="width:${Math.round(100*st.progress/st.need)}%"></i></span><small>${st.progress}／${st.need}</small>`):'';
+  return `<span class="destiny-lines"><span class="dl perk"><b>強項</b>${h(d.perk)}</span><span class="dl cost"><b>代價</b>${h(d.cost)}</span><span class="dl awaken ${st?.awakened?'on':''}"><b>覺醒「${h(d.awaken.name)}」</b>${h(d.awaken.goal)} → ${h(d.awaken.effect)}${prog?`<span class="dl-prog">${prog}</span>`:''}</span></span>`;
+}
+// 剛覺醒的天命：大字顯示一下。
+function awakenReveal(){
+  const a=state?.lastAwaken;if(!a)return null;
+  const key=`${state.sync?.gameId||'local'}:awaken:${a.seq}`;
+  if(key===dismissedAwakenKey||Date.now()-(awakenShownAt.get(key)??Date.now())>READ_MS)return null;
+  if(!awakenShownAt.has(key))awakenShownAt.set(key,Date.now());
+  return {key,who:state.players.find(p=>p.id===a.playerId),card:destinyById(a.destinyId)};
+}
+let dismissedAwakenKey=null;const awakenShownAt=new Map();
 function marketEffectText(e){
   const parts=[];
   const mac=e.macro||{},names={growth:'成長',inflation:'通膨',unemployment:'失業',stock:'股市'};
@@ -166,11 +181,17 @@ function centerContent(){
   const dz=destinyReveal();
   if(dz){
     const {drawer,card}=dz;
-    return cardScene('destiny',`<p class="card-hint">天命卡 · ${h(drawer.name)} 抽到了</p><button type="button" class="revealed-card destiny-card card-skip" data-action="dismiss-destiny" aria-label="繼續"><span class="revealed-symbol big">${card.icon}</span><h3>${h(card.name)}</h3><span class="revealed-desc">${h(card.desc)}</span><span class="result-line">明牌：所有人都看得到，整局有效</span></button>`,`<p class="card-instruction">${state.phase==='destiny'?`接著輪到 ${h(p.name)}`:'天命卡抽完，馬上開始第 1 季'} · 點卡片可以立即繼續</p>`);
+    return cardScene('destiny',`<p class="card-hint">天命卡 · ${h(drawer.name)} 選了</p><button type="button" class="revealed-card destiny-card card-skip" data-action="dismiss-destiny" aria-label="繼續"><span class="revealed-symbol big">${card.icon}</span><h3>${h(card.name)}</h3><span class="revealed-desc destiny-flavor">${h(card.flavor)}</span>${destinyBody(card,drawer)}<span class="result-line">明牌：所有人都看得到，整局有效</span></button>`,`<p class="card-instruction">${state.phase==='destiny'?`接著輪到 ${h(p.name)}`:'天命卡抽完，馬上開始第 1 季'} · 點卡片可以立即繼續</p>`);
+  }
+  const az=awakenReveal();
+  if(az){
+    scheduleAwaken(az.key);
+    return cardScene('destiny',`<p class="card-hint">✨ 天命覺醒 · ${h(az.who?.name||'')}</p><button type="button" class="revealed-card destiny-card awaken-card card-skip" data-action="dismiss-awaken" aria-label="繼續"><span class="revealed-symbol big">${az.card.icon}</span><h3>${h(az.card.name)} → ${h(az.card.awaken.name)}</h3><span class="revealed-desc">${h(az.card.awaken.effect)}</span><span class="result-line">達成：${h(az.card.awaken.goal)}</span></button>`,'<p class="card-instruction">點卡片可以立即繼續</p>');
   }
   if(state.phase==='destiny'){
-    const left=state.destinyDeck.length,done=state.players.filter(x=>x.destinyId).length;
-    return `<div class="card-scene scope-destiny"><p class="card-hint">開局 · ${h(p.name)} 抽天命卡（${done+1}／${state.players.length}）</p><button class="draw-deck" type="button" data-action="draw-destiny" ${p.bot?'disabled':''} aria-label="點擊抽天命卡"><span class="deck-shadow" aria-hidden="true"></span><span class="deck-back"><span>🔮</span><strong>天命卡</strong><small>${p.bot?'Bot 抽卡中':'點一下抽卡'}</small></span></button><p class="card-instruction">牌堆還有 ${left} 張 · 每人一張，決定你的人生起點</p></div>`;
+    const offer=destinyOffer(state).options.map(destinyById),done=state.players.filter(x=>x.destinyId).length;
+    const cards=offer.map(d=>`<button type="button" class="revealed-card destiny-card destiny-pick" data-action="pick-destiny" data-value="${d.id}" ${p.bot?'disabled':''}><span class="revealed-symbol big">${d.icon}</span><h3>${h(d.name)}</h3><span class="revealed-desc destiny-flavor">${h(d.flavor)}</span>${destinyBody(d,null)}${p.bot?'':'<span class="pick-cta">選這張</span>'}</button>`).join('');
+    return `<div class="card-scene scope-destiny destiny-offer-scene"><p class="card-hint">開局 · ${h(p.name)} 選天命卡（${done+1}／${state.players.length}）· 翻開 ${offer.length} 張選 1 張</p><div class="destiny-offer">${cards}</div><p class="card-instruction">${p.bot?'🤖 Bot 正在挑…':'沒選的會放回牌堆底。每張都有強項也有代價，達成覺醒條件後會升級。'}</p></div>`;
   }
   if(state.phase==='respond'){
     const r=respondOptions(state),t=responder(state),card=cardById(state.pendingResponse.cardId);
@@ -219,12 +240,21 @@ function centerContent(){
       const opts=chanceOptions(state,p,null),L=LOTTERY;
       return cardScene('lottery',`<p class="card-hint">彩券行 · 路過可以買彩券</p><div class="revealed-card"><span class="revealed-symbol">🎰</span><h3>要買彩券嗎？</h3><p class="revealed-desc">每張 ${m(L.price)}，最多 ${L.max} 張，只能用現金。每張擲三顆骰子：三個 6 頭獎拿走累積彩金；其他三顆一樣 ${m(L.second)}；順子（如 3-4-5）${m(L.third)}；其他沒中。</p><p class="lottery-pool">目前累積彩金 ${m(state.lottery?.pool??L.start)}${p.freeTickets?` · 你有 ${p.freeTickets} 張免費彩券`:''}</p></div>`,p.bot?'<p class="card-instruction">🤖 Bot 正在考慮…</p>':choiceButtons(p,opts));
     }
+    if(pc.kind==='gamble'){
+      const opts=chanceOptions(state,p,null),st=destinyStatus(p,'D11'),d=destinyById('D11');
+      return cardScene('dice',`<p class="card-hint">🎲 ${h(p.name)} · 賭徒狂熱${st.awakened?' · 已見好就收':''}</p><div class="revealed-card"><span class="revealed-symbol">🎲</span><h3>${st.awakened?'要不要賭一把？':'賭癮發作，這回合要先賭一把'}</h3><p class="revealed-desc">擲兩顆骰子：押大（${8}–12）或押小（2–6），擲出 7 莊家通殺。這把賭 <b>${m(gambleStake(p))}</b>。</p><p class="result-line">${st.awakened?'賭注固定為底注，可以不賭。':`輸了下一把加倍，贏了底注變大 · 連贏 ${st.progress}／${st.need} 把就能見好就收`}</p></div>`,p.bot?'<p class="card-instruction">🤖 Bot 正在押注…</p>':choiceButtons(p,opts));
+    }
+    if(pc.kind==='pick'){
+      const opts=chanceOptions(state,p,null),what=pc.drawKind==='abroad'?'國外卡':'機會卡',why=pc.drawKind==='abroad'?'旅行家':'人脈王';
+      const cards=opts.map(o=>{const c=cardById(o.cardId);return `<button type="button" class="revealed-card pick-card" data-action="choose" data-value="${o.index}" ${p.bot?'disabled':''}><span class="revealed-symbol">${c.icon||(pc.drawKind==='abroad'?'🌏':'?')}</span><h3>${h(c.name)}</h3><span class="revealed-desc">${h(c.desc||'')}</span>${p.bot?'':'<span class="pick-cta">選這張</span>'}</button>`}).join('');
+      return `<div class="card-scene scope-${pc.drawKind==='abroad'?'abroad':'chance'} destiny-offer-scene"><p class="card-hint">${why} · 翻開 ${opts.length} 張${what}選 1 張</p><div class="destiny-offer">${cards}</div><p class="card-instruction">${p.bot?'🤖 Bot 正在挑…':'沒選的不會用到。'}</p></div>`;
+    }
     const card=cardById(pc.cardId),opts=chanceOptions(state,p,card);
     const note=state.lastDraw?.note?`<p class="revealed-desc">${h(state.lastDraw.note)}</p>`:'';
     if(pc.kind==='fortune'){
       // 蓋牌：只有抽到的人（真人、輪到自己）看得到牌面。
       if(!ownView(p))return cardScene('fortune',`<p class="card-hint">好運 · 蓋牌</p><div class="revealed-card"><span class="revealed-symbol">🂠</span><h3>${h(p.name)} 抽到一張好運卡</h3><p class="revealed-desc">只有抽到的人看得到，做完決定才公布。</p></div>`,'<p class="card-instruction">🤖 Bot 正在考慮…</p>');
-      return cardScene('fortune',`<p class="card-hint">好運 · ${card.id} · ${card.kind==='hold'?'手牌':'立即生效'} · 只有你看得到</p><div class="revealed-card"><span class="revealed-symbol">${card.icon}</span><h3>${h(card.name)}</h3>${note}<p class="revealed-desc">${h(card.desc)}</p>${card.kind==='hold'?`<p class="result-line">手牌 ${p.hand.length}／${HAND_LIMIT} 張 · 收進手牌後蓋著，用出去之前其他人都看不到</p>`:''}</div>`,choiceButtons(p,opts));
+      return cardScene('fortune',`<p class="card-hint">好運 · ${card.id} · ${card.kind==='hold'?'手牌':'立即生效'} · 只有你看得到</p><div class="revealed-card"><span class="revealed-symbol">${card.icon}</span><h3>${h(card.name)}</h3>${note}<p class="revealed-desc">${h(card.desc)}</p>${card.kind==='hold'?`<p class="result-line">手牌 ${p.hand.length}／${handLimit(p)} 張 · ${openHand(p)?'大嘴巴：你的手牌是明牌':'收進手牌後蓋著，用出去之前其他人都看不到'}</p>`:''}</div>`,choiceButtons(p,opts));
     }
     if(pc.kind==='ward'){
       return cardScene('loss',`<p class="card-hint">災難 · ${card.id} · 你手上有平安符</p><div class="revealed-card"><span class="revealed-symbol">⚠</span><h3>${h(card.name)}</h3><p class="revealed-desc">${h(card.desc)}</p><p class="result-line">要燒掉平安符抵銷這張災難嗎？</p></div>`,choiceButtons(p,opts));
@@ -242,7 +272,7 @@ function centerContent(){
   }
   if(state.phase==='exam'){
     const job=jobById(p.training.jobId),{need,bonus}=examTarget(p,job);
-    return cardScene('job',`<p class="card-hint">受訓結束 · 應考</p><div class="revealed-card"><span class="revealed-symbol">${job.icon}</span><h3>${h(job.name)}</h3><p class="revealed-desc">擲一顆骰子，${bonus?`加上人脈王 +${bonus} 後`:''}≥ ${need} 就錄取。沒通過的話工作卡洗回牌堆。</p>${diceFaces([0],false)}</div>`,p.bot?'<p class="card-instruction">🤖 Bot 應考中…</p>':`<button class="card-continue" type="button" data-action="exam">🎲 擲骰應考</button>`);
+    return cardScene('job',`<p class="card-hint">受訓結束 · 應考</p><div class="revealed-card"><span class="revealed-symbol">${job.icon}</span><h3>${h(job.name)}</h3><p class="revealed-desc">擲一顆骰子，${bonus?`加上天命 +${bonus} 後`:''}≥ ${need} 就錄取。沒通過的話工作卡洗回牌堆。</p>${diceFaces([0],false)}</div>`,p.bot?'<p class="card-instruction">🤖 Bot 應考中…</p>':`<button class="card-continue" type="button" data-action="exam">🎲 擲骰應考</button>`);
   }
   if(state.phase==='manage'){
     const job=jobOf(p),q=computeQuarter(state,p),prog=goalProgress(state,p);
@@ -266,9 +296,10 @@ const debtIcon=d=>d.type==='auto'?'🚗':d.type==='student'?'🎓':d.type==='mor
 // 玩家面前桌上的卡：天命卡、工作卡（角色版是角色）、負債卡。明牌朝上；非明牌只有輪到本人時朝上。
 function tableCards(p){
   const d=destinyById(p.destinyId),job=jobOf(p),own=p.id===actorPlayer()?.id&&!p.bot;
-  const extra=(p.extraDestinies??[]).map(id=>{const x=destinyById(id);return {face:'up',tone:'destiny',kind:'destiny',id:x.id,icon:x.icon,name:x.name}});
-  const hand=p.hand?.length?[{face:own?'up':'down',tone:'fortune',kind:'hand',id:p.id,icon:'🂠',name:`手牌 ×${p.hand.length}`}]:[];
-  const cards=[d?{face:'up',tone:'destiny',kind:'destiny',id:d.id,icon:d.icon,name:d.name}:{face:'empty'},...extra,...hand,
+  const dn=(x)=>`${x.name}${destinyStatus(p,x.id).awakened?' ✨':''}`;
+  const extra=(p.extraDestinies??[]).map(id=>{const x=destinyById(id);return {face:'up',tone:'destiny',kind:'destiny',id:x.id,icon:x.icon,name:dn(x)}});
+  const hand=p.hand?.length?[{face:own||openHand(p)?'up':'down',tone:'fortune',kind:'hand',id:p.id,icon:'🂠',name:openHand(p)?p.hand.map(x=>cardById(x.cardId)?.name).join('、'):`手牌 ×${p.hand.length}`}]:[];
+  const cards=[d?{face:'up',tone:'destiny',kind:'destiny',id:d.id,icon:d.icon,name:dn(d)}:{face:'empty'},...extra,...hand,
     IS_ROLES?{face:'up',tone:'job',kind:'role',id:p.roleId,icon:job.icon,name:roleById(p.roleId).name}:{face:'up',tone:'job',kind:'job',id:job.id,icon:job.icon,name:job.name},
     ...p.debts.filter(x=>x.balance>0).map(x=>({face:x.public||own?'up':'down',tone:'debt',kind:'debt',id:x.id,icon:debtIcon(x),name:x.name})),
     ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {face:'up',tone:'chance',kind:'event',id:c.id,icon:c.icon,name:c.name}})];
@@ -343,7 +374,7 @@ function handBlock(p){
     const label=c.id==='F04'?(x.leg==='return'?'用回程票':'用去程票'):c.id==='F08'?'啟用':c.use==='loss'||c.use==='lottery'?'自動使用':'使用';
     return `<li><div><b>${c.icon} ${h(c.name)}${c.id==='F04'&&x.leg==='return'?'（剩回程）':''}</b><p>${h(c.desc)}</p></div><div class="action-row">${target}${stepsIn}<button type="button" data-action="use-card" data-id="${x.id}" ${block?'disabled':''} title="${h(block)}">${label}${block?`<small>${h(block)}</small>`:''}</button></div></li>`;
   }).join('');
-  return `<div class="action-block"><h4>🂠 手牌 ${list.length}／${HAND_LIMIT} 張 · 只有你看得到</h4>${status?`<p>${h(status)}</p>`:''}${rows?`<ul class="hand-list">${rows}</ul>`:''}</div>`;
+  return `<div class="action-block"><h4>🂠 手牌 ${list.length}／${handLimit(p)} 張 · ${openHand(p)?'明牌（大嘴巴）':'只有你看得到'}</h4>${status?`<p>${h(status)}</p>`:''}${rows?`<ul class="hand-list">${rows}</ul>`:''}</div>`;
 }
 // 拉霸前可以用的手牌（機票、GPS）：直接放在拉霸按鈕旁邊。
 function rollHandQuick(p){
@@ -377,7 +408,7 @@ function renderTurn(){
     const why={goal:IS_ROLES?'達成目標':`率先${GOAL.text}`,progress:IS_ROLES?'季數用完，目標進度最高':'季數用完，淨資產最高',survivor:'其他玩家都破產',bankruptcy:'所有玩家都破產'}[state.winReason];
     el.innerHTML=`<h2 class="turn-name">對局結束</h2><p class="turn-role">${h(why)}</p><p class="turn-meta">勝出：<strong>${h(winners.map(w=>`${w.name}（${IS_ROLES?roleById(w.roleId).name:`${jobOf(w).name}，淨資產 ${m(netWorth(w))}`}）`).join('、')||'無')}</strong></p><button class="secondary" data-action="new-game">再玩一局</button>`;return;
   }
-  if(state.phase==='destiny'&&!p.bot&&!animation){const dz=destinyReveal();el.innerHTML=`${head}<p class="turn-meta">開局：每個人輪流從天命牌堆抽一張卡，抽到的效果整局有效，而且是明牌。${dz?'':'點棋盤中央的牌堆抽卡。'}</p>`;return}
+  if(state.phase==='destiny'&&!p.bot&&!animation){const dz=destinyReveal();el.innerHTML=`${head}<p class="turn-meta">開局：每個人輪流翻開 3 張天命卡選 1 張，效果整局有效，而且是明牌。每張都有強項和代價，達成覺醒條件後會升級。${dz?'':'在棋盤中央點你要的那張。'}</p>`;return}
   if(state.phase==='dice'||rollShown()){const r=roller(state);el.innerHTML=`${head}${steps(2)}<p class="turn-meta">${r?`等 ${h(r.name)} 擲骰：${h(state.pendingRoll.label)}。${r.bot?'（Bot 自動擲骰）':'請按棋盤中央的「擲骰」。'}`:'看完骰子結果後按「繼續」。'}</p>`;return}
   if(state.phase==='respond'){const t=responder(state);el.innerHTML=`${head}${steps(2)}<p class="turn-meta">等 ${h(t.name)} ${state.pendingResponse.type==='alliance'?'決定要不要合作':'決定要不要反制'}。${t.bot?'（Bot 自動回覆）':`請 ${h(t.name)} 在棋盤中央回覆。`}</p>`;return}
   if(p.bot){el.innerHTML=`${head}<div class="bot-status"><span class="bot-dot"></span>🤖 ${h(botLabel(p.bot))}${botPaused?' · 已暫停':` · ${botPhaseText()}`}</div><p class="turn-meta">${h(p.bot.style?LOW_STYLES[p.bot.style].desc:BOT_LEVELS[p.bot.level].desc)}。</p><p class="turn-meta bot-last">${h(state.log[0]||'')}</p>${botControls()}`;return}
@@ -402,7 +433,7 @@ function renderTurn(){
   <div class="action-block"><h4>信用貸款 · 年息 ${(state.economy.rate+8).toFixed(2)}%</h4><p>剩餘額度 ${m(room)}。現金不足時季結算會自動動用；額度用完就破產。</p><div class="action-row"><input id="borrow-amount" type="number" min="0.1" step="0.1" value="5" aria-label="借款金額（萬）"><button type="button" data-action="borrow" ${room>0?'':'disabled'}>借款</button></div></div>
   <button class="secondary" style="margin-top:18px" data-action="end-turn">${lastTurn()?'結算本季 →':'交給下一位 →'}</button>`;
 }
-function botPhaseText(){if(animation)return '移動中';return {dice:'擲骰',destiny:'抽天命卡',roll:'準備拉霸',draw:'準備抽卡',choice:'考慮中',respond:'等待回覆',manage:'理財中',skip:'暫停一回合',exam:'應考中'}[state.phase]||'思考中'}
+function botPhaseText(){if(animation)return '移動中';return {dice:'擲骰',destiny:'選天命卡',roll:'準備拉霸',draw:'準備抽卡',choice:'考慮中',respond:'等待回覆',manage:'理財中',skip:'暫停一回合',exam:'應考中'}[state.phase]||'思考中'}
 function botControls(){return `<div class="bot-controls"><button type="button" data-action="bot-pause" class="${botPaused?'on':''}">${botPaused?'▶ 繼續':'⏸ 暫停'} Bot</button><div class="bot-speed" role="group" aria-label="Bot 速度">${Object.entries(BOT_SPEEDS).map(([k,v])=>`<button type="button" data-action="bot-speed" data-value="${k}" class="${botSpeed===k?'on':''}">${v.label}</button>`).join('')}</div></div>`}
 function lastTurn(){for(let i=state.turnIndex+1;i<state.players.length;i++)if(!state.players[i].bankrupt)return false;return true}
 
@@ -411,15 +442,16 @@ function lastTurn(){for(let i=state.turnIndex+1;i<state.players.length;i++)if(!s
 function playerBadges(p){
   const r=state.round,ally=p.effects.find(x=>x.source==='C13'&&x.until>=r),allyName=ally?state.players.find(x=>x.id===ally.partnerId)?.name:'';
   const stolen=p.flatIncomes.filter(x=>x.until>=r&&x.label==='被搶走的案子'),won=p.flatIncomes.filter(x=>x.until>=r&&x.label==='搶下的案子');
-  return [p.bot?`<span class="badge bot">🤖 ${h(botLabel(p.bot))}</span>`:'',p.owns.car?'<span class="badge good">🚗 有車</span>':'',p.track==='abroad'?'<span class="badge good">✈️ 在國外</span>':p.track==='highway'?'<span class="badge">🛣️ 高速公路上</span>':'',p.training?`<span class="badge">📚 受訓：${h(jobById(p.training.jobId).name)}</span>`:'',p.waitTurns?`<span class="badge warn">${h(p.waitReason||'暫停')} ${p.waitTurns} 回合</span>`:'',p.bankrupt?'<span class="badge warn">已破產</span>':'',p.insured?'<span class="badge good">🛡 有保險</span>':'',p.unemployedRounds?`<span class="badge warn">${p.roleId==='free'?'案源斷炊':'失業'} ${p.unemployedRounds} 季</span>`:'',p.fatigue>=FATIGUE.burnout?'<span class="badge warn">過勞</span>':'',p.overtime?`<span class="badge">${OVERTIME[p.overtime].label}中</span>`:'',p.salaryFactor!==1?`<span class="badge ${p.salaryFactor>1?'good':''}">薪資 ×${p.salaryFactor.toFixed(2)}</span>`:'',IS_ROLES&&p.roleId==='free'?`<span class="badge">連續 ${p.streak} 季達標</span>`:'',ally?`<span class="badge good">🤝 與${h(allyName)}合作至第 ${ally.until} 季</span>`:'',won.length?`<span class="badge good">💼 搶下案子 +${m(won.reduce((s,x)=>s+x.amount,0))}/季</span>`:'',stolen.length?`<span class="badge warn">💼 案子被搶 ${m(stolen.reduce((s,x)=>s+x.amount,0))}/季</span>`:'',...p.effects.filter(x=>x.until>=state.round&&['C13-fallout','C13-decline'].includes(x.source)).map(x=>`<span class="badge warn">${x.source==='C13-fallout'?'合作鬧翻':'拒絕合作'} 收入 ${x.income}% 至第 ${x.until} 季</span>`)].filter(Boolean).join('');
+  return [p.bot?`<span class="badge bot">🤖 ${h(botLabel(p.bot))}</span>`:'',p.owns.car?'<span class="badge good">🚗 有車</span>':'',p.track==='abroad'?'<span class="badge good">✈️ 在國外</span>':p.track==='highway'?'<span class="badge">🛣️ 高速公路上</span>':'',p.training?`<span class="badge">📚 受訓：${h(jobById(p.training.jobId).name)}</span>`:'',p.waitTurns?`<span class="badge warn">${h(p.waitReason||'暫停')} ${p.waitTurns} 回合</span>`:'',p.bankrupt?'<span class="badge warn">已破產</span>':'',p.insured?'<span class="badge good">🛡 有保險</span>':'',p.unemployedRounds?`<span class="badge warn">${p.roleId==='free'?'案源斷炊':'失業'} ${p.unemployedRounds} 季</span>`:'',p.fatigue>=burnoutOf(p)?'<span class="badge warn">過勞</span>':'',p.overtime?`<span class="badge">${OVERTIME[p.overtime].label}中</span>`:'',p.salaryFactor!==1?`<span class="badge ${p.salaryFactor>1?'good':''}">薪資 ×${p.salaryFactor.toFixed(2)}</span>`:'',IS_ROLES&&p.roleId==='free'?`<span class="badge">連續 ${p.streak} 季達標</span>`:'',ally?`<span class="badge good">🤝 與${h(allyName)}合作至第 ${ally.until} 季</span>`:'',won.length?`<span class="badge good">💼 搶下案子 +${m(won.reduce((s,x)=>s+x.amount,0))}/季</span>`:'',stolen.length?`<span class="badge warn">💼 案子被搶 ${m(stolen.reduce((s,x)=>s+x.amount,0))}/季</span>`:'',...p.effects.filter(x=>x.until>=state.round&&['C13-fallout','C13-decline'].includes(x.source)).map(x=>`<span class="badge warn">${x.source==='C13-fallout'?'合作鬧翻':'拒絕合作'} 收入 ${x.income}% 至第 ${x.until} 季</span>`)].filter(Boolean).join('');
 }
 // 玩家手上的卡：天命卡、工作卡（或角色）與負債卡，點一下可以放大查看。
 function heldCards(p){
   const d=destinyById(p.destinyId),job=jobOf(p);
   const own=ownView(p);
-  const chips=[d?`<button type="button" class="card-chip t-destiny" data-action="view-card" data-kind="destiny" data-id="${d.id}">${d.icon} ${h(d.name)}</button>`:'<span class="card-chip empty">🔮 沒有天命卡</span>',
-    ...(p.extraDestinies??[]).map(id=>{const x=destinyById(id);return `<button type="button" class="card-chip t-destiny" data-action="view-card" data-kind="destiny" data-id="${x.id}">${x.icon} ${h(x.name)}（加持）</button>`}),
-    ...(p.hand??[]).map(x=>{const c=cardById(x.cardId);return own?`<button type="button" class="card-chip t-fortune" data-action="view-card" data-kind="event" data-id="${c.id}">${c.icon} ${h(c.name)}</button>`:'<span class="card-chip t-fortune">🂠 好運卡（蓋牌）</span>'}),
+  const prog=id=>{const st=destinyStatus(p,id);return st.awakened?' ✨覺醒':` · 覺醒 ${st.progress}／${st.need}`};
+  const chips=[d?`<button type="button" class="card-chip t-destiny" data-action="view-card" data-kind="destiny" data-id="${d.id}" data-player="${p.id}">${d.icon} ${h(d.name)}${prog(d.id)}</button>`:'<span class="card-chip empty">🔮 沒有天命卡</span>',
+    ...(p.extraDestinies??[]).map(id=>{const x=destinyById(id);return `<button type="button" class="card-chip t-destiny" data-action="view-card" data-kind="destiny" data-id="${x.id}" data-player="${p.id}">${x.icon} ${h(x.name)}（加持）${prog(x.id)}</button>`}),
+    ...(p.hand??[]).map(x=>{const c=cardById(x.cardId);return own||openHand(p)?`<button type="button" class="card-chip t-fortune" data-action="view-card" data-kind="event" data-id="${c.id}">${c.icon} ${h(c.name)}</button>`:'<span class="card-chip t-fortune">🂠 好運卡（蓋牌）</span>'}),
     IS_ROLES?`<button type="button" class="card-chip t-job" data-action="view-card" data-kind="role" data-id="${p.roleId}">${job.icon} ${h(roleById(p.roleId).name)}</button>`:`<button type="button" class="card-chip t-job" data-action="view-card" data-kind="job" data-id="${job.id}">${job.icon} ${h(job.name)}</button>`,
     ...(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return `<button type="button" class="card-chip t-chance" data-action="view-card" data-kind="event" data-id="${c.id}">${c.icon} ${h(c.name)} · ${m(a.value||0)}</button>`}),
     ...p.debts.map(x=>`<button type="button" class="card-chip t-debt" data-action="view-card" data-kind="debt" data-id="${x.id}" data-player="${p.id}">${x.type==='auto'?'🚗':x.type==='student'?'🎓':x.type==='mortgage'?'🏠':'💳'} ${h(x.name)}${x.public?' · 明牌':''}</button>`)];
@@ -484,7 +516,7 @@ function drawerAuto(){
   if(key===drawerKey)return;
   drawerKey=key;drawerOpen=state.status!=='playing'||key.endsWith(':manage');
 }
-const PHASE_LABEL={dice:'擲骰',destiny:'抽天命卡',roll:'啟動拉霸',draw:'抽卡',choice:'做出選擇',respond:'等待回覆',manage:'理財時間',skip:'暫停一回合',exam:'受訓應考'};
+const PHASE_LABEL={dice:'擲骰',destiny:'選天命卡',roll:'啟動拉霸',draw:'抽卡',choice:'做出選擇',respond:'等待回覆',manage:'理財時間',skip:'暫停一回合',exam:'受訓應考'};
 function renderDock(){
   drawerAuto();
   const dock=$('#dock'),p=currentPlayer();
@@ -522,7 +554,7 @@ function renderMini(){
 /* ---------- 卡牌檢視 ---------- */
 function cardViewMarkup(kind,id,playerId){
   const row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
-  if(kind==='destiny'){const d=destinyById(id);return {type:'destiny',label:'天命卡',icon:d.icon,name:d.name,desc:h(d.desc),facts:row('公開','明牌，整局有效')}}
+  if(kind==='destiny'){const d=destinyById(id),holder=state.players.find(x=>x.id===playerId)??state.players.find(x=>destinyIds(x).includes(id));return {type:'destiny',label:'天命卡',icon:d.icon,name:d.name,desc:`<span class="destiny-flavor">${h(d.flavor)}</span>${destinyBody(d,holder&&destinyIds(holder).includes(id)?holder:null)}`,facts:row('公開','明牌，整局有效')+(holder&&destinyIds(holder).includes(id)?row('持有人',h(holder.name)):'')}}
   if(kind==='role'){const r=roleById(id);return {type:'job',label:'角色',icon:r.icon,name:`${r.name} · ${r.title}`,desc:h(r.story),facts:row('季收入',m(r.salary))+row('季生活費',m(r.living))+row('勝利目標',h(r.goal.text))}}
   if(kind==='job'){const j=jobById(id===BASE_JOB.id?null:id);return {type:'job',label:j.cond?'工作卡':'基本工作',icon:j.icon,name:j.name,desc:h(j.desc),facts:row('每季收入',m(j.salary))+row('每季生活費',m(j.living))+row('收入階層',h(tierName(j.tier)))+(j.cond?row('取得條件',h(jobConditionText(j))):'')+(j.perk?row('特權',j.perk==='flyFree'?'搭機出國免費':'機票半價'):'')+(j.fatigue?row('副作用',`每季疲勞 +${j.fatigue}`):'')+(j.skipRoll?row('副作用',`每回合擲一顆骰子，1–${j.skipRoll} 出海無法移動`):'')}}
   if(kind==='debt'){const p=state.players.find(x=>x.id===playerId),d=p?.debts.find(x=>x.id===id);if(!d)return null;return {type:'debt',label:d.public?'負債卡 · 明牌':'負債卡',icon:d.type==='auto'?'🚗':d.type==='student'?'🎓':d.type==='mortgage'?'🏠':'💳',name:d.name,desc:`${h(p.name)} 的負債。每季結算先付利息，其餘攤還本金，也可以在理財時間提前還款。`,facts:row('剩餘本金',m(d.balance))+row('年利率',`${debtRate(state,d)}%`)+row('每季應繳',m(d.payment))}}
@@ -546,7 +578,7 @@ function renderLibrary(){
   const totalW=FORTUNE_CARDS.reduce((s,c)=>s+c.weight,0),abroadW=ABROAD_CARDS.reduce((s,c)=>s+c.weight,0);
   const groups=IS_ROLES?ROLES:TIERS;
   const sec=(type,title,note,items)=>`<section class="library-section"><h3 class="lib-title t-${type}">${typeIcon[type]||'◆'} ${title}</h3><p class="muted">${note}</p><div class="library">${items}</div></section>`;
-  const destiny=DESTINIES.map(d=>`<div class="library-item"><div><strong>${d.id} · ${d.icon} ${h(d.name)}</strong><p>${h(d.desc)}</p></div></div>`).join('');
+  const destiny=DESTINIES.map(d=>`<div class="library-item"><div><strong>${d.id} · ${d.icon} ${h(d.name)}</strong><p class="destiny-flavor">${h(d.flavor)}</p>${destinyBody(d,null)}</div></div>`).join('');
   const jobs=[BASE_JOB,...JOBS].map(j=>`<div class="library-item"><div><strong>${j.id} · ${j.icon} ${h(j.name)}</strong><p>${h(j.desc)}</p><p class="lib-effects">${j.cond?`條件：${h(jobConditionText(j))}`:'沒有工作卡時'}${j.perk==='flyFree'?'；搭機免費':j.perk==='flyHalf'?'；機票半價':''}</p></div><span>+${m(j.salary)}／季<br><small>生活費 ${m(j.living)} · ${h(tierName(j.tier))}</small></span></div>`).join('');
   const USE={turn:'自己回合拉霸前或理財時',roll:'拉霸前',loss:'抽到災難卡時',lottery:'路過彩券行時自動'};
   const fortune=FORTUNE_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${c.icon} ${h(c.name)}</strong><p>${h(c.desc)}</p>${c.cash?`<p class="lib-effects">${groups.map(r=>`${r.name} ${m(c.cash[r.id])}`).join('、')}</p>`:''}</div><span>${c.kind==='hold'?`手牌<br><small>${USE[c.use]}</small>`:'立即生效'}<br><small>機率 ${(c.weight/totalW*100).toFixed(0)}%</small></span></div>`).join('');
@@ -557,7 +589,7 @@ function renderLibrary(){
   const assets=assetCards.map(c=>`<div class="library-item"><div><strong>${c.id} · ${c.icon} ${h(c.name)}</strong><p>${h(c.desc)}</p><p class="lib-effects">${c.plans.filter(x=>planAvailable(VARIANT,x)).map(x=>`${h(x.label)}：${h(assetPlanText(c,x))}`).join('<br>')}</p></div><span>${c.sens?`景氣敏感度 ${c.sens}`:'跟著股價指數'}</span></div>`).join('');
   const loss=LOSS_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span>${c.insurable?'保險理賠八成':'保險不理賠'}</span></div>`).join('');
   const abroad=ABROAD_CARDS.map(c=>`<div class="library-item"><div><strong>${c.id} · ${h(c.name)}</strong><p>${h(c.desc)}</p></div><span><small>機率 ${(c.weight/abroadW*100).toFixed(1)}%</small></span></div>`).join('');
-  $('#card-library').innerHTML=sec('destiny','天命卡 Destiny','開局每人抽一張，明牌。',destiny)+(IS_ROLES?'':sec('job','工作卡 Job',`混在機會牌堆中（${CHANCE_CARDS.length+ASSET_CARDS.length} 張機會卡＋${JOBS.length} 張工作卡），被人持有的不會再被抽到。抽到時可以自由選擇；已有工作卡可以洗回牌堆重抽。`,jobs))+sec('fortune','好運 Fortune',`抽到時蓋牌，只有本人看得到，做完決定才公布。手牌最多 ${HAND_LIMIT} 張，用出去的時候才公開。`,fortune)+sec('lottery','彩券行 Lottery','地圖上的格子，大多數時候不會中。',lottery)+sec('market','市場 Market','影響所有玩家；每季最多一張，之後停到市場格改抽機會卡。',market)+sec('chance','機會 Chance','需要選擇的卡；經過家鄉也會抽一張。把滑鼠移到選項上可以看到機率。C15 之後是投資類機會卡：收益跟著行情（市場卡改動後的景氣成長率）浮動，每張都有開局付得起的小額方案。',chance+assets)+sec('loss','災難 Loss','毀滅性打擊。保險每季保費 0.6 萬，理賠八成。',loss)+sec('abroad','國外 Abroad','只在國外路線抽：好處較多，也有少量更糟的懲罰。',abroad);
+  $('#card-library').innerHTML=sec('destiny','天命卡 Destiny','開局每人翻 3 張選 1 張，明牌。每張都有強項與代價，達成條件會覺醒。',destiny)+(IS_ROLES?'':sec('job','工作卡 Job',`混在機會牌堆中（${CHANCE_CARDS.length+ASSET_CARDS.length} 張機會卡＋${JOBS.length} 張工作卡），被人持有的不會再被抽到。抽到時可以自由選擇；已有工作卡可以洗回牌堆重抽。`,jobs))+sec('fortune','好運 Fortune',`抽到時蓋牌，只有本人看得到，做完決定才公布。手牌最多 ${HAND_LIMIT} 張，用出去的時候才公開。`,fortune)+sec('lottery','彩券行 Lottery','地圖上的格子，大多數時候不會中。',lottery)+sec('market','市場 Market','影響所有玩家；每季最多一張，之後停到市場格改抽機會卡。',market)+sec('chance','機會 Chance','需要選擇的卡；經過家鄉也會抽一張。把滑鼠移到選項上可以看到機率。C15 之後是投資類機會卡：收益跟著行情（市場卡改動後的景氣成長率）浮動，每張都有開局付得起的小額方案。',chance+assets)+sec('loss','災難 Loss','毀滅性打擊。保險每季保費 0.6 萬，理賠八成。',loss)+sec('abroad','國外 Abroad','只在國外路線抽：好處較多，也有少量更糟的懲罰。',abroad);
 }
 function chart(data,key,title,color,unit=''){
   if(!data.length)return `<div class="empty-state">${title}：等待第一季結算。</div>`;
@@ -627,6 +659,10 @@ function scheduleDestiny(){
   destinyTimer=setTimeout(()=>{destinyTimer=null;if(destinyReveal()?.key===dz.key){dismissedDestinyKey=dz.key;render()}},READ_MS);
 }
 
+// 覺醒畫面停留 READ_MS 後自動消失。
+let awakenTimerKey=null;
+function scheduleAwaken(key){if(awakenTimerKey===key)return;awakenTimerKey=key;setTimeout(()=>{if(awakenReveal()?.key===key){dismissedAwakenKey=key;render()}},READ_MS+50)}
+
 /* ---------- Bot 自動操作 ---------- */
 // 只在看得見的頁籤驅動 Bot；每一步都透過 run() 取得最新狀態並上鎖，多個頁籤也不會重複操作。
 function scheduleBot(){
@@ -641,7 +677,8 @@ async function botTick(){
   if(!state||animation||botPaused||state.status!=='playing')return;
   const p=actorPlayer();if(!p?.bot)return;
   if(destinyReveal())return;
-  if(state.phase==='destiny'){await run(()=>{if(currentPlayer()?.bot&&state.phase==='destiny')drawDestiny(state)});return}
+  if(awakenReveal())return;
+  if(state.phase==='destiny'){await run(()=>{const q=currentPlayer();if(q?.bot&&state.phase==='destiny')drawDestiny(state,botDestinyPick(state,q,Math.random))});return}
   const rs=rollShown();
   if(rs){if(Date.now()-(rollStartedAt.get(rs.key)||0)>=ROLL_ANIM_MS){dismissRoll();render()}else scheduleBot();return}
   if(state.phase==='dice'){await run(()=>{const r=roller(state);if(r?.bot)rollPending(state,r.id)});return}
@@ -739,6 +776,7 @@ $('#game').addEventListener('click',e=>{
   if(action==='new-game'){void resetGame();return}
   if(action==='view-card'){openCardView(a.dataset.kind,a.dataset.id,a.dataset.player);return}
   if(action==='dismiss-destiny'){dismissedDestinyKey=destinyReveal()?.key||null;render();return}
+  if(action==='dismiss-awaken'){dismissedAwakenKey=awakenReveal()?.key||null;render();return}
   if(action==='toggle-drawer'){drawerOpen=!drawerOpen;renderDock();return}
   if(action==='bot-pause'){botPaused=!botPaused;render();return}
   if(action==='bot-speed'){botSpeed=a.dataset.value;try{localStorage.setItem('life-board-bot',JSON.stringify({speed:botSpeed}))}catch{}render();return}
@@ -748,7 +786,7 @@ $('#game').addEventListener('click',e=>{
   if(p?.bot)return;
   if(action==='roll'){void rollWithAnimation();return}
   if(animation)return;
-  if(action==='draw-destiny'){void run(()=>drawDestiny(state));return}
+  if(action==='pick-destiny'){void run(()=>drawDestiny(state,a.dataset.value));return}
   if(action==='draw-card'){void run(()=>drawEvent(state));return}
   if(action==='choose'){void run(()=>resolveChoice(state,p.id,Number(a.dataset.value)));return}
   if(action==='exam'){void run(()=>takeExam(state));return}

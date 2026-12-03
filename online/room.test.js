@@ -5,8 +5,14 @@ import {drawEvent as drawCard,rollDice as forceRoll} from '../personal/engine.js
 
 const R=code=>new Room(code,{variant:'roles'});
 // 開局先輪流抽天命卡（真人用自己的手機抽，Bot 由大螢幕代抽）。
+// 選不會改變流程的天命卡，讓數字與畫面好驗證（賭徒、消息靈通、家人後援這類會多出步驟）。
+const NEUTRAL=['D06','D04','D01','D09','D02','D12','D08'];
 const drawDestinies=room=>{
-  while(room.game.phase==='destiny'){if(room.botStep())continue;const seat=room.seatOf(room.actor());room.act(seat.token,{type:'destiny'})}
+  while(room.game.phase==='destiny'){
+    if(room.botStep())continue;
+    const g=room.game,seat=room.seatOf(room.actor()),free=[...g.destinyOffer.options,...g.destinyDeck];
+    room.act(seat.token,{type:'destiny',pick:NEUTRAL.find(id=>free.includes(id))});
+  }
 };
 const playUntilDone=(room,humans,limit=20000)=>{
   for(let i=0;i<limit&&room.game.status==='playing';i++){
@@ -110,11 +116,19 @@ test('工作卡版：沒有角色，大家都從基本工作開始；開局輪�
   assert.equal(a.roleId,null);assert.equal(r.publicView().roles.length,0);
   r.start();assert.equal(r.game.phase,'destiny');
   assert.throws(()=>r.act(b.token,{type:'destiny'}),/還沒輪到你/);
-  r.act(a.token,{type:'destiny'});
+  // 三選一：本人手機與大螢幕都看得到翻開的 3 張（含強項、代價、覺醒）；別人的手機沒有選項。
+  const offer=r.privateView(a.token).me.destinyOffer;
+  assert.equal(offer.length,3);assert.ok(offer.every(d=>d.perk&&d.cost&&d.awaken.goal));
+  assert.deepEqual(r.publicView().game.destinyOffer.options.map(d=>d.id),offer.map(d=>d.id));
+  assert.equal(r.privateView(b.token).me.destinyOffer,null);
+  assert.throws(()=>r.act(a.token,{type:'destiny',pick:'D99'}),/無效/);
+  const pickA=offer.find(d=>d.id!=='D11').id;
+  r.act(a.token,{type:'destiny',pick:pickA});
   const v=r.publicView().game;
-  assert.equal(v.destinyReveal.playerId,a.playerId);assert.ok(v.destinyReveal.name);
+  assert.equal(v.destinyReveal.playerId,a.playerId);assert.equal(v.destinyReveal.id,pickA);
+  assert.ok(offer.filter(d=>d.id!==pickA).every(d=>r.game.destinyDeck.includes(d.id)),'沒選的放回牌堆');
   assert.equal(v.players[0].identity.name,'基本工作');assert.equal(v.players[0].publicDebts[0].name,'學貸');
-  r.act(b.token,{type:'destiny'});assert.equal(r.game.phase,'roll');
+  r.act(b.token,{type:'destiny',pick:r.privateView(b.token).me.destinyOffer.find(d=>d.id!=='D11').id});assert.equal(r.game.phase,'roll');
   assert.equal(r.privateView(a.token).me.goalType,'netWorth');
 });
 test('工作卡版：抽到工作卡時只有本人看到選項；可以應徵、不要或（已有工作時）洗回重抽',()=>{
