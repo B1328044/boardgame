@@ -110,6 +110,8 @@ function render(){
   $('#lobby-btn').hidden=!inGame;$('#round-badge').hidden=!inGame;$('#close-btn').hidden=!host;
   if(!host){view.innerHTML=startScreen();return}
   if(!pub){view.innerHTML='<div class="empty-state gap-top">載入房間中…</div>';return}
+  // 個人版遊戲中：地圖當整個畫面的背景，其他方塊浮在上面（樣式在 online.css 的 body.host-game）。
+  document.body.classList.toggle('host-game',!!inGame&&CFG.mode==='personal');
   view.innerHTML=inGame?gameScreen():lobbyScreen();
   if(inGame)placePawns();
   if($('#log-dialog')?.open)fillLogDialog();
@@ -180,6 +182,23 @@ function placeIsoPawns(wrap,g,movingId){
   if(hostIso.el.parentNode!==wrap)wrap.prepend(hostIso.el);
   const pawns=g.players.filter(p=>!p.bankrupt).map(p=>({id:p.id,key:shownPos.get(p.id)??posKey(p),color:COLORS[p.color],icon:p.icon,name:p.name,current:p.id===g.currentId,moving:p.id===movingId}));
   hostIso.render({tiles:{main:g.tiles,highway:g.highway.tiles,abroad:g.abroad.tiles},pawns,activeKey:movingId?pawns.find(p=>p.id===movingId)?.key:null});
+  followCamera(wrap,g,movingId,pawns);
+}
+// 鏡頭跟著目前玩家（走路時跟著每一步）：走路時收起中間的彈窗，玩家在畫面正中間；
+// 有彈窗時把玩家放在彈窗正下方，避免被蓋住。只在焦點改變時才移動鏡頭。
+let focusSig='';
+function followCamera(wrap,g,movingId,pawns){
+  if(!document.body.classList.contains('host-game'))return;
+  // 拉霸還在轉的時候（walk 還沒開始）照常顯示彈窗，棋子真的開始走才收起來。
+  if(movingId&&!(walk&&Date.now()>=walk.start))movingId=null;
+  wrap.classList.toggle('walking',!!movingId);
+  const who=movingId||g.currentId,key=pawns.find(p=>p.id===who)?.key;if(!key)return;
+  const box=wrap.querySelector('.board-center'),wr=wrap.getBoundingClientRect();
+  const popup=!movingId&&box&&box.getClientRects().length>0&&box.innerHTML.trim()!=='';
+  const y=popup?Math.min(wr.height-140,box.getBoundingClientRect().bottom-wr.top+90):null;
+  const sig=`${key}|${popup?Math.round(y/20):'c'}|${Math.round(wr.width)}x${Math.round(wr.height)}`;
+  if(sig===focusSig)return;focusSig=sig;
+  hostIso.follow(key,{y,ms:movingId?STEP_MS*.9:700});
 }
 function placePawns(movingId=walk?.playerId){
   const isoWrap=$('#board.iso-wrap');if(isoWrap&&pub?.game)return placeIsoPawns(isoWrap,pub.game,movingId);
