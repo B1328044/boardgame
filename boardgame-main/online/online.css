@@ -1,0 +1,328 @@
+/* 連線版：大螢幕與手機畫面（沿用 personal/styles.css 的棋盤與卡片樣式） */
+.small{font-size:11px}
+.conn{font-size:11px;font-weight:800;padding:5px 10px;border-radius:30px;background:#eef1ef;color:#7d8989}
+.conn.on{background:#e3f4ee;color:#137a6d}.conn.off{background:#fdecea;color:#b24d43}
+.room-chip{font-size:13px;font-weight:900;letter-spacing:.12em;padding:6px 12px;border-radius:8px;background:var(--ink);color:#fff}
+.top-actions a.quiet{text-decoration:none}
+.empty-state.gap-top{margin-top:40px}
+
+/* ---------- 大螢幕：建立房間 ---------- */
+.host-start{max-width:720px;padding:80px 0 60px}
+.host-start h1{margin-bottom:18px}
+.host-start .lead{color:#64747a;font-size:17px;line-height:1.85;margin:0 0 28px}
+.mode-pick{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch;margin-bottom:18px}
+.mode-pick .primary.big{width:auto;margin:0;gap:18px}
+
+/* ---------- 大螢幕：大廳 ---------- */
+.lobby{display:grid;grid-template-columns:minmax(300px,420px) minmax(0,1fr);gap:22px;padding:34px 0 50px;align-items:start}
+.lobby-join{text-align:center;padding:28px}
+.qr{background:#fff;border-radius:12px;padding:10px;margin:6px auto 14px;width:min(320px,100%)}
+.qr svg{display:block;width:100%;height:auto}
+.room-code{font-size:56px;font-weight:900;letter-spacing:.18em;margin:0;color:var(--ink);line-height:1.1}
+.join-url{font-size:13px;color:var(--teal-dark);font-weight:700;word-break:break-all;margin:8px 0}
+.lobby-seats{padding:28px}
+.seat-list{list-style:none;margin:0 0 18px;padding:0;display:grid;gap:8px}
+.seat-list.small .seat-row{padding:8px 10px}
+.seat-row{display:flex;align-items:center;gap:12px;padding:11px 13px;border:1px solid #e3e9e5;border-radius:10px;background:#fbfcfa}
+.seat-icon{width:38px;height:38px;flex:none;display:grid;place-items:center;border-radius:10px;background:#eef4f0;font-size:20px}
+.seat-name{flex:1;min-width:0;display:flex;flex-direction:column}
+.seat-name b{font-size:15px}.seat-name small{font-size:11px;color:#7d8c8b;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seat-tag{flex:none;font-size:11px;font-weight:800;border-radius:30px;padding:4px 9px;background:#eef1ef;color:#7d8989}
+.seat-tag.on{background:#e3f4ee;color:#137a6d}.seat-tag.off{background:#fdecea;color:#b24d43}.seat-tag.bot{background:#e8eefb;color:#3f5f96}
+.bot-add{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:6px}
+.bot-add select{height:40px;border:1px solid #dfe3e0;border-radius:8px;padding:0 10px;background:#fff;flex:1;min-width:120px}
+
+/* ---------- 大螢幕：遊戲中（上：動態列；左：局況；中：棋盤；右：玩家） ---------- */
+.host-page .app-shell{max-width:1880px}
+.host-stage{padding:16px 0 30px;display:grid;gap:14px}
+.host-cols{display:grid;grid-template-columns:minmax(230px,280px) minmax(0,1fr) minmax(250px,310px);grid-template-areas:"left board right";gap:16px;align-items:start}
+.host-left{grid-area:left}.host-board{grid-area:board}.host-right{grid-area:right}
+.host-left,.host-right{display:grid;gap:14px}
+.host-left .panel,.host-right .panel{padding:16px}
+.host-left .turn-panel{padding:18px}.host-left .turn-name{font-size:22px}.host-left .turn-role{margin-bottom:6px}
+.host-left .mini-economy{gap:7px}.host-left .mini-stat{padding:8px 10px}.host-left .mini-stat strong{font-size:16px}
+.host-left .econ-banner{margin:0 0 10px}
+.host-board{padding:16px 18px}
+.host-board .panel-title{margin-bottom:10px;align-items:center}.host-board .panel-title .eyebrow{display:none}.host-board .panel-title h2{font-size:18px;margin:0}
+/* 棋盤外圈的格子比中央大一點（1.3 倍），中央仍保留給拉霸、卡片等局況。寬度同時受螢幕高度限制，一畫面看得完。 */
+.host-board .board{grid-template-columns:1.3fr repeat(5,minmax(0,1fr)) 1.3fr;grid-template-rows:1.3fr repeat(5,minmax(0,1fr)) 1.3fr;width:min(100%,calc((100vh - 270px)*1.21));min-width:min(100%,480px);margin-inline:auto;gap:5px}
+.host-board .tile{padding:6px 7px;display:block;line-height:1.2}
+.host-board .tile-number{margin-right:5px}.host-board .tile-tag{display:inline-block;margin-left:4px;vertical-align:1px}
+.host-board .tile-number{font-size:10px}.host-board .tile-type{font-size:12px}.host-board .tile-icon{font-size:15px;position:absolute;top:6px;right:7px}
+.host-board .tile-tag{font-size:9px}
+.host-board .tile-tokens{left:4px;right:4px;bottom:4px;flex-wrap:nowrap;gap:3px;align-items:flex-end}
+.host-board .tile-tokens.crowded{gap:0}.host-board .tile-tokens.crowded .pawn+.pawn{margin-left:-15px}
+.host-board .tile-active{box-shadow:0 0 0 3px #2fb8a2;transform:translateY(-1px)}
+.host-board .board-center{padding:14px}
+.host-board .board-center h3{font-size:26px}
+/* 頭像棋子：玩家顏色的圓＋角色圖示；輪到的玩家放大並有光圈。 */
+.pawn{--c:#0f9688;flex:none;width:28px;height:28px;border-radius:50%;background:var(--c);display:grid;place-items:center;border:2px solid #fff;box-shadow:0 2px 6px #13283566;position:relative}
+.pawn>span{font-size:15px;line-height:1;filter:drop-shadow(0 1px 0 #0003)}
+.pawn.current{width:36px;height:36px;z-index:2;box-shadow:0 0 0 3px var(--c),0 4px 12px #13283580}
+.pawn.current>span{font-size:19px}
+.pawn.current::after{content:'';position:absolute;inset:-7px;border-radius:50%;border:2px solid var(--c);opacity:.6;animation:pawn-pulse 1.6s ease-out infinite}
+.pawn.moving{animation:pawn-hop .24s ease-out}
+.pawn.big{width:40px;height:40px}.pawn.big>span{font-size:20px}
+@keyframes pawn-hop{0%{transform:translateY(0) scale(1)}45%{transform:translateY(-12px) scale(1.08)}100%{transform:translateY(0) scale(1)}}
+@keyframes pawn-pulse{0%{transform:scale(.85);opacity:.7}100%{transform:scale(1.35);opacity:0}}
+.pub-players{display:grid;gap:8px;margin-bottom:8px}
+.pub-player{display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid #e3e9e5;border-left:4px solid var(--player-color);border-radius:10px;background:#fff}
+.pub-player .chip-text{flex:1;min-width:0}
+.pub-player.current{background:#f1f8f5;box-shadow:0 0 0 2px #88cfc0}
+.pub-player.bankrupt{opacity:.5;filter:grayscale(.7)}
+.pub-prog{font-weight:900;color:var(--teal-dark);font-size:15px}
+.ping{animation:ping-glow 3.2s ease-out both}
+@keyframes ping-glow{0%,30%{box-shadow:0 0 0 3px #f2b84b,0 0 18px #f2b84b99;background:#fff8e6}100%{}}
+.rules-mini h3{margin:0 0 8px;font-size:14px}
+.rules-mini ul{margin:0;padding-left:18px;display:grid;gap:5px;font-size:12px;line-height:1.55;color:#5d6f72}
+.rules-mini b{color:var(--ink)}
+.slot-machine.is-rolling .slot-reel{border-color:#73e0b6;box-shadow:inset 0 3px 7px #153b2e1a,0 0 14px #6ce7aa99;animation:reel-shake .18s linear infinite}
+@keyframes reel-shake{50%{transform:translateY(-3px)}}
+
+/* 上方動態列：最新一則最大，新動態彈出；重大事件整條閃一下顏色。 */
+.ticker{display:flex;align-items:center;gap:12px;padding:10px 12px;background:#142835;border-radius:12px;color:#fff;min-height:58px;overflow:hidden}
+.ticker-label{flex:none;font-size:11px;font-weight:900;letter-spacing:.14em;color:#73d4c7;writing-mode:horizontal-tb}
+.ticker-items{flex:1;min-width:0;display:flex;gap:10px;align-items:center;overflow:hidden}
+.tick{display:flex;align-items:center;gap:8px;min-width:0;padding:6px 12px;border-radius:9px;background:#203b48;color:#c7d8d8;font-size:13px;flex:0 1 auto}
+.tick .tick-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tick small{color:#7fa3a6;font-size:10px;margin-right:6px}
+.tick.lead{flex:1 1 auto;background:#fff;color:var(--ink);font-size:16px;font-weight:800;padding:8px 14px}
+.tick.lead small{color:#8a9a98}
+.tick-icon{flex:none;font-size:17px}
+.tick:not(.lead){max-width:28%}
+.tick.lead.bad{background:#fdecea;color:#8f3329}.tick.lead.good{background:#e3f4ee;color:#0d6c60}.tick.lead.social{background:#e8eefb;color:#2f4c80}.tick.lead.econ{background:#fdf5e1;color:#7c5a10}
+.tick.fresh{animation:tick-in .45s cubic-bezier(.2,1.3,.4,1) both}
+@keyframes tick-in{0%{transform:translateY(-14px) scale(.96);opacity:0}100%{transform:none;opacity:1}}
+.ticker.flash{animation:ticker-flash 3.2s ease-out both}
+.ticker.flash.bad{--flash:#c55d5d}.ticker.flash.good{--flash:#0e9186}.ticker.flash.social{--flash:#5979b0}.ticker.flash.econ{--flash:#c99a2e}
+/* 閃色時標籤改白字 */
+.ticker.flash .ticker-label{color:#fff}
+@keyframes ticker-flash{0%,25%{background:var(--flash);box-shadow:0 0 0 3px var(--flash),0 8px 26px #0003}100%{background:#142835}}
+.ticker-all{flex:none;background:#2c4a57;color:#e3f6ef;border:1px solid #4b6670;border-radius:8px;padding:8px 12px;font-size:12px;font-weight:800}
+.ticker-all:hover{background:#3a5f6d}
+/* 全部動態（彈出視窗） */
+.log-dialog{border:0;border-radius:14px;padding:0;width:min(640px,92vw);max-height:80vh;box-shadow:0 20px 60px #0005}
+.log-dialog::backdrop{background:#0d1a2280}
+.log-dialog-head{display:flex;justify-content:space-between;align-items:center;padding:14px 18px;border-bottom:1px solid #e3e9e5;position:sticky;top:0;background:#fff}
+.log-dialog-head h3{margin:0}
+.log-all{padding:10px 18px 18px;display:grid;gap:6px}
+.log-all .log-item{display:flex;gap:8px;font-size:13px;line-height:1.55;padding:6px 8px;border-radius:7px}
+.log-all .log-item small{color:#8a9a98}
+.log-all .log-item.bad{background:#fdf3f1}.log-all .log-item.good{background:#eff8f4}.log-all .log-item.social{background:#f1f4fb}.log-all .log-item.econ{background:#fdf8ea}
+
+/* 中尺寸（平板橫放、小筆電）：棋盤＋右欄，局況移到右欄下方。 */
+@media(max-width:1279px){
+  .host-cols{grid-template-columns:minmax(0,1fr) minmax(250px,290px);grid-template-areas:"board left" "board right"}
+  .host-board{grid-row:1/3}
+  .host-left .rules-mini{display:none}
+}
+/* 窄螢幕（平板直放、手機）：全部直排，棋盤在最上面。 */
+@media(max-width:900px){
+  .host-cols{grid-template-columns:1fr;grid-template-areas:"board" "right" "left"}
+  .host-board{grid-row:auto}
+  .host-board .board{width:100%;min-width:0}
+  .tick:not(.lead){display:none}
+  .ticker-label{display:none}
+}
+@media(max-width:640px){
+  .host-board{padding:10px}
+  .host-board .board{gap:3px}
+  .host-board .tile{padding:3px 4px}.host-board .tile-type{font-size:8px}.host-board .tile-number{font-size:7px}.host-board .tile-icon{display:none}
+  .pawn{width:18px;height:18px;border-width:1px}.pawn>span{font-size:10px}.pawn.current{width:22px;height:22px}.pawn.current>span{font-size:12px}
+  .host-board .tile-tokens.crowded .pawn+.pawn{margin-left:-11px}
+  .tick.lead{font-size:13px}
+}
+@media(max-width:1100px){.lobby{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.slot-machine.is-rolling .slot-reel,.pawn.moving,.pawn.current::after,.tick.fresh,.ticker.flash,.ping{animation:none}}
+
+/* ---------- 手機 ---------- */
+.join-page{background:#eef1ec;min-height:100vh}
+.phone-top{position:sticky;top:0;z-index:10;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px 16px;padding-top:max(12px,env(safe-area-inset-top));background:var(--ink);color:#fff}
+.phone-top strong{display:block;font-size:16px}.phone-top small{display:block;font-size:11px;color:#a9c0bf}
+.phone-main{max-width:520px;margin:0 auto;padding:14px 14px 40px;display:grid;gap:14px}
+.phone-card{background:#fff;border:1px solid #e3e9e5;border-radius:14px;padding:18px;box-shadow:var(--shadow)}
+.phone-card h2{font-size:22px;margin:0 0 8px}.phone-card h3{font-size:15px;margin:16px 0 8px}
+.phone-card p{line-height:1.6}
+.phone-card.turn{background:#142835;color:#fff;border-color:#142835}
+.phone-card.turn .eyebrow{color:#73d4c7}.phone-card.turn .muted,.phone-card.turn p{color:#c7d8d8}
+.phone-card.turn .action-block{border-top:1px solid #35515b;padding-top:14px;margin-top:14px}
+.phone-card.turn .action-block h4{margin:0 0 6px;font-size:13px}
+.phone-card.turn .primary.big{margin-top:18px}
+.phone-card.turn .result-line{color:#9be6d4!important}
+.phone-card.waiting{background:#f6f8f6}
+.phone-card.win{background:#0e9186;border-color:#0e9186}
+.field{display:grid;gap:6px;font-size:12px;font-weight:800;color:#6e7f80;margin-bottom:12px}
+.field input,.field select{height:44px;border:1px solid #dfe3e0;border-radius:9px;padding:0 12px;font-size:16px;background:#fff;color:var(--ink)}
+.role-pick{border:0;padding:0;margin:4px 0 0;display:grid;gap:8px}
+.role-pick legend{font-size:12px;font-weight:800;color:#6e7f80;margin-bottom:6px}
+.role-opt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid #e3e9e5;border-radius:10px;cursor:pointer}
+.role-opt:has(input:checked){border-color:var(--teal);box-shadow:0 0 0 2px #bfe7df}
+.role-opt input{margin-top:4px;accent-color:var(--teal)}
+.role-opt b{display:block;font-size:15px}.role-opt small{display:block;color:#7d8c8b;font-size:12px;line-height:1.5}
+.draw-btn{justify-content:center!important;font-size:18px!important}
+.choice-list{display:grid;gap:10px;margin-top:14px}
+.choice-btn{display:flex;flex-direction:column;gap:4px;text-align:left;padding:12px 14px;border-radius:10px;border:1px solid #4b6670;background:#203b48;color:#fff}
+.choice-btn b{font-size:15px}.choice-btn small{font-size:11px;color:#b1c5c7;line-height:1.5}
+.choice-btn:disabled{opacity:.45}
+.me-head{display:flex;gap:12px;align-items:center}
+.me-head h3{margin:0;font-size:17px}.me-head small{font-size:11px;color:#8a9a98}
+.phone-card .finance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+.phone-card .finance-stat strong{font-size:15px}
+.warn-note{font-size:12px;line-height:1.6;color:#9a4a3f;background:#fdecea;border:1px solid #f3cfc9;border-radius:8px;padding:8px 10px;text-align:left}
+.conn:not(.on):not(.off){background:#fff7e6;color:#9a6a12}
+
+/* 手機：疲勞值與工作量選項（覆蓋單機版在窄螢幕隱藏小字的設定） */
+.join-page .seg-row button{padding:9px 4px;gap:1px}
+.join-page .seg-row button b{font-size:14px}
+.join-page .seg-row button small{display:block;font-size:11px;color:#b1c5c7;line-height:1.35}
+.join-page .seg-row button small.over{color:#ffb3a8;font-weight:800}
+.fatigue-meter{margin:6px 0 10px}
+.fatigue-head{display:flex;justify-content:space-between;align-items:baseline;font-size:12px;font-weight:800;color:#6e7f80}
+.fatigue-head b{font-size:18px;color:var(--ink)}.fatigue-head b small{font-size:11px;color:#8a9a98}
+.phone-card.turn .fatigue-head{color:#b1c5c7}.phone-card.turn .fatigue-head b{color:#fff}
+.fatigue-bar{position:relative;height:10px;border-radius:9px;background:#e3e9e5;margin:6px 0 4px;overflow:visible}
+.phone-card.turn .fatigue-bar{background:#35515b}
+.fatigue-bar i{display:block;height:100%;border-radius:9px;background:#f0c36b;max-width:100%}
+.fatigue-meter.burn .fatigue-bar i{background:#e8705f}
+.fatigue-bar em{position:absolute;top:-3px;bottom:-3px;width:2px;background:#c55d5d;border-radius:2px}
+.fatigue-scale{position:relative;height:14px;font-size:10px;color:#8a9a98}
+.fatigue-scale span{position:absolute;top:0}.fatigue-scale span:first-child{left:0}.fatigue-scale span:last-child{right:0}
+.fatigue-scale span:nth-child(2){transform:translateX(-50%);color:#c55d5d;font-weight:800;white-space:nowrap}
+.fatigue-rule{font-size:12px!important;line-height:1.6;margin:6px 0 0;color:#6e7f80}
+.phone-card.turn .fatigue-rule{color:#c7d8d8!important}
+.fatigue-meter.burn .fatigue-rule{color:#b24d43}
+.phone-card.turn .fatigue-meter.burn .fatigue-rule{color:#ffb3a8!important}
+/* 平板：手機頁面加寬，選項與數字放大 */
+@media(min-width:700px){
+  .phone-main{max-width:680px;padding:22px 22px 50px}
+  .phone-card{padding:24px}
+  .phone-card h2{font-size:26px}
+  .join-page .seg-row button{padding:12px 6px}
+  .join-page .seg-row button b{font-size:16px}.join-page .seg-row button small{font-size:12px}
+  .phone-card .finance-stat strong{font-size:18px}
+}
+/* 大螢幕投影：棋子跟著格子放大 */
+@media(min-width:1600px) and (min-height:950px){
+  .host-board .pawn{width:36px;height:36px}.host-board .pawn>span{font-size:19px}
+  .host-board .pawn.current{width:46px;height:46px}.host-board .pawn.current>span{font-size:24px}
+  .host-board .tile-tokens.crowded .pawn+.pawn{margin-left:-19px}
+  .host-board .tile-type{font-size:14px}
+}
+
+/* ---------- 聲音控制 ---------- */
+.sound-ctrl{display:inline-flex;align-items:center;gap:2px}
+.sound-ctrl #vol{width:80px;accent-color:var(--teal)}
+.sound-ctrl button[aria-pressed=false]{opacity:.55}
+.sound-unlock{position:fixed;left:20px;bottom:20px;z-index:40;background:#142835;color:#fff;border:0;border-radius:30px;padding:12px 18px;font-size:14px;font-weight:800;box-shadow:0 8px 24px #0004;animation:unlock-bob 1.6s ease-in-out infinite}
+@keyframes unlock-bob{50%{transform:translateY(-4px)}}
+.wait-note{margin:8px 0 0;font-size:13px;font-weight:800;color:#ffcf7a;min-height:0}
+.wait-note:empty{display:none}
+@media(max-width:1000px){.sound-ctrl #vol{display:none}}
+/* 手機：右上角音效開關、輪到自己時閃光與按鈕呼吸 */
+.phone-top-right{display:flex;align-items:center;gap:8px}
+.snd-btn{width:34px;height:34px;border-radius:50%;border:1px solid #35515b;background:#203b48;color:#fff;font-size:16px;display:grid;place-items:center;padding:0}
+body.turn-flash::after{content:'';position:fixed;inset:0;pointer-events:none;z-index:50;border:6px solid #73e0b6;box-shadow:inset 0 0 60px #73e0b6aa;animation:turn-flash 2.4s ease-out both}
+@keyframes turn-flash{0%,15%{opacity:1}30%{opacity:.35}45%{opacity:1}100%{opacity:0}}
+.phone-card.turn .primary.big:not(:disabled){animation:btn-breathe 1.8s ease-in-out infinite}
+@keyframes btn-breathe{50%{box-shadow:0 0 0 5px #73e0b655,0 0 22px #73e0b6aa}}
+@media(prefers-reduced-motion:reduce){.sound-unlock,body.turn-flash::after,.phone-card.turn .primary.big{animation:none}}
+
+/* ---------- 企業版大螢幕 ---------- */
+.ent .host-board .tile{position:relative}
+.ent .ghost-mark{position:absolute;right:5px;bottom:3px;font-size:24px;filter:drop-shadow(0 3px 6px #7a4aa066);animation:ghost-float 2.4s ease-in-out infinite;z-index:1}
+.ent .host-board .tile-icon{top:auto;bottom:5px;right:6px;font-size:13px;opacity:.55}
+.ent .host-board .ghost-tile .tile-icon{display:none}
+@keyframes ghost-float{50%{transform:translateY(-4px)}}
+.ent-events h3{margin:0 0 8px;font-size:14px}
+.ent-events ul{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.ent-events li{display:grid;grid-template-columns:10px 1fr;column-gap:8px;font-size:12px;align-items:baseline}
+.ent-events li small{grid-column:2;color:#7d8c8b}
+.ent .strike-scene{display:grid;gap:8px;justify-items:center;text-align:center}
+@media(prefers-reduced-motion:reduce){.ent .ghost-mark{animation:none}}
+/* ---------- 企業版手機 ---------- */
+.ent .goal-line{padding:12px 0 2px}
+.ent .goal-line-head{display:flex;justify-content:space-between;gap:10px;font-size:11px;color:#6e7f80}
+.ent .goal-line-head b{color:var(--teal-dark,#08756e)}
+.ent .result-line{font-weight:800;color:#1d7a5f!important;font-size:12px!important}
+.ent .staff-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ent .phone-card .action-row{display:flex;gap:6px;margin-top:8px}
+.ent .phone-card .action-row input{flex:1;min-width:0;height:42px;border-radius:8px;border:1px solid #4b6670;background:#203b48;color:#fff;padding:0 10px;font-size:16px}
+.ent .phone-card .action-row button{flex:none;height:42px;padding:0 14px;border-radius:8px;border:1px solid #4b6670;background:#2c4a57;color:#e3f6ef;font-weight:800}
+.ent .phone-card.me .finance-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
+/* 建立房間畫面：「改開另一版房間」按鈕與主按鈕同高、文字置中 */
+.mode-pick a.secondary{width:auto;min-width:200px;padding:0 22px;font-size:15px;background:#eff3f1;color:#33625e;border:1px solid #dae8e3}
+.mode-pick a.secondary:hover,.mode-pick a.secondary:focus-visible{border-color:var(--teal);color:var(--teal-dark)}
+
+/* ---------- 個人版 A／B 兩種玩法 ---------- */
+.variant-notes{display:grid;gap:6px;margin:14px 0 4px;max-width:640px}
+.variant-notes p{margin:0;font-size:14px;color:#52625e}
+.pub-tags{display:flex;flex-wrap:wrap;gap:4px;margin:3px 0 2px}
+.pub-tag{font-size:10.5px;line-height:1.5;padding:0 6px;border-radius:999px;background:#eef3f1;color:#3f5450;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.pub-tag.debt{background:#fbefe9;color:#9a4f31}
+.pub-tag.asset{background:#e9f6f0;color:#17725f}
+.phone-card .asset-list li>small{display:block;margin:2px 0 6px}
+.phone-card .asset-list .seg-row button small{display:block;font-size:10px;font-weight:500}
+.host-board .side-tracks{margin-top:10px}
+.host-board .side-track-tiles .tile{height:52px}
+.host-board .side-track-tiles .tile .pawn{width:20px;height:20px}
+.held-cards.phone{display:grid;gap:6px;margin:8px 0}
+.held-cards.phone .held-card{border:1px solid #e1e8e5;border-radius:10px;background:#fbfcfb;padding:6px 10px}
+.held-cards.phone summary{display:flex;gap:8px;align-items:center;cursor:pointer;list-style:none}
+.held-cards.phone summary::-webkit-details-marker{display:none}
+.held-cards.phone summary>span:first-child{font-size:20px}
+.held-cards.phone summary small{display:block;font-size:10.5px;color:#7a8a86}
+.held-cards.phone summary b{font-size:14px}
+.held-cards.phone p{margin:6px 0 2px;font-size:13px;color:#52625e}
+.toggle-row{display:flex;gap:8px;align-items:center;font-size:13px;margin:8px 0;color:#3f5450}
+/* 側邊軌道放在棋盤下方：棋盤高度扣掉軌道，讓整個版面一個螢幕看得完。 */
+
+/* 個人版大螢幕：等角棋盤盡量填滿高度 */
+.host-board .iso-wrap{height:max(420px,calc(100vh - 250px))}
+
+.pub-tag.hand{background:#fdf3d9;color:#8c6512;border-color:#efdca8}
+
+/* ---------- 天命卡（大螢幕標籤與三選一、手機選卡） ---------- */
+.pub-tag.destiny{background:#f1ebfb;color:#5b3d8f}
+.pub-tag.destiny.awake{background:linear-gradient(90deg,#fff3cf,#f3e8ff);color:#7a5416;box-shadow:0 0 0 1px #e3c46f inset,0 0 8px #f2cf6a88}
+.host-stage .destiny-offer .revealed-card{max-width:240px;padding:10px}
+.host-stage .destiny-offer-scene{width:100%}
+.phone-destiny{display:flex;flex-direction:column;gap:10px}
+.phone-destiny .revealed-card{width:100%;max-width:none;max-height:none;text-align:left;cursor:pointer;border:2px solid #cdb6e6;background:radial-gradient(120% 70% at 50% 0%,#f6efff 0,#fffef8 55%)}
+.phone-destiny .revealed-card h3{display:flex;align-items:center;gap:8px;margin:0 0 4px}
+.phone-destiny .revealed-card h3 span{font-size:24px}
+.phone-destiny .pick-cta{display:block;text-align:center;margin-top:6px}
+.phone-gamble .gamble-stake{font-size:28px;font-weight:900;color:#b0413e;text-align:center;margin:4px 0}
+.held-card p{white-space:pre-line}.awaken-line{background:linear-gradient(90deg,#fff3cf,#f3e8ff);border-color:#e3c46f}
+
+/* ---------- 大螢幕（個人版）：地圖當整個畫面的背景，其他方塊浮在地圖上 ---------- */
+body.host-game{overflow:hidden;background:#0f1d27}
+.host-game .app-shell{max-width:none;padding:0}
+.host-game .topbar{position:fixed;top:0;left:0;right:0;z-index:30;min-height:0;padding:10px 22px;background:#fffffff2;border-bottom:0;box-shadow:0 8px 24px #0006}
+.host-game .topbar .round-badge{width:64px;height:64px}
+.host-game .topbar .round-badge strong{font-size:24px}
+.host-game .host-board{position:fixed;inset:0;z-index:0;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.host-game .host-board .panel-title{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:12;margin:0;padding:8px 14px;border-radius:30px;background:#0f1d27d9;box-shadow:0 8px 24px #0006}
+.host-game .host-board .panel-title h2{display:none}
+.host-game .host-board .legend{color:#d6e6e3;font-size:12px;gap:14px}
+.host-game #board.iso-wrap{position:fixed;inset:0;height:auto;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 48%,#1f3a47 0%,#13252f 55%,#0a141b 100%)}
+.host-game .iso-cam{right:auto;left:calc(50% + 300px);bottom:12px;flex-direction:row;z-index:12}
+.host-game .host-stage{position:relative;z-index:10;padding:104px 18px 0;pointer-events:none;gap:12px}
+.host-game .host-stage .ticker,.host-game .host-left>*,.host-game .host-right>*{pointer-events:auto}
+.host-game .ticker,.host-game .host-left,.host-game .host-right{position:relative;z-index:3}
+.host-game .host-cols{grid-template-columns:280px minmax(0,1fr) 320px;margin-top:8px}
+.host-game .host-left .panel,.host-game .host-right .panel{background:#fffffff2;box-shadow:0 14px 36px #0008;border-color:#ffffff40}
+.host-game .host-left{max-height:calc(100vh - 200px);overflow:auto;padding:8px;margin:-8px}
+.host-game .host-right{max-height:calc(100vh - 200px);overflow:auto}
+/* 深色方塊（跑馬燈、本回合）後面墊一圈白色底板，在深色地圖上才看得清楚 */
+.host-game .ticker,.host-game .host-left .turn-panel{box-shadow:0 0 0 8px #fffffff2,0 16px 40px #0009;border-color:transparent}
+.host-game .host-left .turn-panel{background:#142835}
+/* 事件彈窗：畫面正中間；棋子走路時收起來 */
+.host-game .iso-wrap .board-center{position:fixed;top:47%;left:50%;transform:translate(-50%,-50%);zoom:1;width:min(460px,calc(100vw - 680px));max-height:56vh;z-index:5;border-radius:18px;box-shadow:0 24px 60px #000a;padding:22px}
+.host-game .iso-wrap .board-center h3{font-size:28px}
+.host-game .iso-wrap.walking .board-center{display:none}
+@media(max-width:1200px){.host-game .host-cols{grid-template-columns:240px minmax(0,1fr) 260px}.host-game .iso-wrap .board-center{width:min(420px,calc(100vw - 560px))}.host-game .host-left .rules-mini{display:none}}
+/* 開局天命卡三選一：彈窗放寬，卡名縮小，太矮的螢幕可以捲動 */
+.host-game .iso-wrap .board-center:has(.destiny-offer){width:min(780px,calc(100vw - 680px));overflow:auto}
+.host-game .iso-wrap .board-center .destiny-offer .revealed-card{max-width:none}
+.host-game .iso-wrap .board-center .destiny-offer h3{font-size:20px}
+@media(max-width:1200px){.host-game .iso-wrap .board-center:has(.destiny-offer){width:min(640px,calc(100vw - 560px))}}
