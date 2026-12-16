@@ -257,3 +257,244 @@ a.secondary,a.primary{display:inline-flex;align-items:center;justify-content:cen
 .mode-switch a small{font-size:11px}
 .mode-switch a.on small{color:#d7f1ea}
 @media(max-width:520px){.mode-switch{grid-template-columns:repeat(2,minmax(0,1fr))}.mode-switch>span{grid-column:1/-1}}
+
+/* ===== 以下從個人版搬來（personal/styles.css）：卡牌檢視、等角棋盤、全螢幕桌面 ===== */
+/* ---------- 天命卡、持有的卡、卡牌檢視 ---------- */
+:root{--destiny:#7a54a6}
+.card-scene.scope-destiny{--deck-dark:#5b3a83;--deck-light:#7a54a6;--deck-shadow:#ddcfee;--deck-edge:#f6f0fc}
+.card-scene.scope-debt{--deck-dark:#8c6512;--deck-light:#b0841f;--deck-shadow:#f1e2bd;--deck-edge:#fdf8ea}
+.revealed-symbol.big{font-size:44px;line-height:1.1}
+.destiny-card{border-color:#cdb6e6}
+.held-cards{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:10px 0 4px}
+.held-label{font-size:11px;font-weight:700;color:#7a8a86;margin-right:2px}
+.card-chip{font:inherit;font-size:12px;font-weight:700;padding:5px 9px;border-radius:7px;border:1px solid #d7dfdb;background:#fff;color:#24343a;cursor:pointer;box-shadow:0 1px 0 #e3e9e6;transition:transform .12s,box-shadow .12s}
+.card-chip:hover{transform:translateY(-1px);box-shadow:0 3px 8px rgba(20,40,40,.12)}
+.card-chip:focus-visible{outline:2px solid #168578;outline-offset:2px}
+.card-chip.empty{cursor:default;color:#9aa8a4;border-style:dashed;box-shadow:none}
+.card-chip.t-destiny{background:#f4eefb;border-color:#dccbee;color:#5b3a83}
+.card-chip.t-job{background:#fbf1e9;border-color:#efd3bf;color:#91522b}
+.card-chip.t-debt{background:#fff8e6;border-color:#f1e2bd;color:#7a5810}
+.card-chip.t-fortune{background:#fdf6e3;border-color:#efdca8;color:#8c6512}
+.card-chip.t-market{background:#eef2fb;border-color:#cfd9ef;color:#3d5a92}
+.card-chip.t-chance{background:#e9f6f0;border-color:#bfe3d2;color:#17725f}
+.card-chip.t-loss{background:#f6edf6;border-color:#e3cbe3;color:#7d3f7d}
+.card-chip.t-abroad{background:#e6f4f7;border-color:#b8dce9;color:#1f6e8a}
+.turn-cards{margin-top:12px}
+.turn-cards .held-label{color:#9fb8b4}
+.card-viewer{position:fixed;inset:0;z-index:50;background:rgba(14,26,32,.55);display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px)}
+.card-viewer[hidden]{display:none!important}
+.viewer-card{width:min(360px,100%);max-height:calc(100vh - 32px);overflow:auto;background:#fffdf8;border:2px solid var(--deck-light,#c9b88a);border-radius:16px;padding:22px 22px 18px;text-align:center;box-shadow:0 18px 50px rgba(0,0,0,.3);animation:viewerIn .22s ease-out}
+.viewer-card h3{margin:6px 0 8px;font-size:22px}
+.viewer-card .card-hint{margin:0 0 8px;color:var(--deck-dark,#555);font-weight:700;font-size:12px;letter-spacing:.04em}
+.viewer-card .revealed-desc{color:#4b5a5f;line-height:1.55}
+.viewer-facts{text-align:left;margin:14px 0 16px;border-top:1px solid #ece6d8}
+.viewer-facts div{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:7px 0;border-bottom:1px solid #f1ece0;font-size:13px}
+.viewer-facts dt{color:#7a8a86;font-weight:700}
+.viewer-facts dd{margin:0;color:#24343a}
+@keyframes viewerIn{from{opacity:0;transform:translateY(10px) scale(.96)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.viewer-card{animation:none}}
+.viewer-card.scope-destiny{--deck-dark:#5b3a83;--deck-light:#a98bcd}
+.viewer-card.scope-job{--deck-dark:#91522b;--deck-light:#d9a983}
+.viewer-card.scope-debt{--deck-dark:#7a5810;--deck-light:#dcc07a}
+.viewer-card.scope-fortune{--deck-dark:#8c6512;--deck-light:#e1c477}
+.viewer-card.scope-market{--deck-dark:#3d5a92;--deck-light:#a9bce3}
+.viewer-card.scope-chance{--deck-dark:#17725f;--deck-light:#93d1b7}
+.viewer-card.scope-loss{--deck-dark:#7d3f7d;--deck-light:#cfa5cf}
+.viewer-card.scope-abroad{--deck-dark:#1f6e8a;--deck-light:#93c9db}
+.card-skip{display:block;font:inherit;color:inherit;cursor:pointer;margin:0 auto}
+.card-skip h3{margin:6px 0}
+.card-skip .revealed-desc,.card-skip .result-line{display:block}
+.card-skip:focus-visible{outline:2px solid var(--destiny);outline-offset:3px}
+/* ---------- 等角棋盤（iso.js，單機版與連線大螢幕共用） ---------- */
+.iso-wrap{position:relative;height:clamp(440px,64vh,780px);border-radius:14px;overflow:hidden;background:radial-gradient(ellipse at 45% 42%,#fbfaf6,#ebe7dc 72%);border:1px solid #e3e1d8}
+.iso-board{position:absolute;inset:0;cursor:grab;touch-action:none;user-select:none;outline:none}
+.iso-board.dragging{cursor:grabbing}
+.iso-board:focus-visible{box-shadow:inset 0 0 0 3px #7bd5ca}
+.iso-svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.iso-top{stroke:rgba(24,36,49,.16);stroke-width:1}
+.iso-side.l{filter:brightness(.86)}.iso-side.r{filter:brightness(.74)}
+.t-home .iso-top,.t-home .iso-side{fill:#d8efe5}
+.t-fortune .iso-top,.t-fortune .iso-side{fill:#fbf0d2}
+.t-market .iso-top,.t-market .iso-side{fill:#e4ecf8}
+.t-chance .iso-top,.t-chance .iso-side{fill:#e0f2e9}
+.t-loss .iso-top,.t-loss .iso-side,.iso-tile.flipped .iso-top,.iso-tile.flipped .iso-side{fill:#f1e3f5}
+.t-airport .iso-top,.t-airport .iso-side,.t-arrival .iso-top,.t-arrival .iso-side,.t-return .iso-top,.t-return .iso-side{fill:#ddeef6}
+.t-ramp .iso-top,.t-ramp .iso-side,.t-exit .iso-top,.t-exit .iso-side{fill:#e3e7eb}
+.t-abroad .iso-top,.t-abroad .iso-side{fill:#d7efef}
+.t-road .iso-top,.t-road .iso-side{fill:#59646d}
+.iso-tile.active .iso-top{stroke:#0e9186;stroke-width:3}
+.iso-lbl{font-family:'Noto Sans TC','DM Sans',sans-serif;font-weight:900;font-size:13px;pointer-events:none;fill:#53646c}
+.t-home .iso-lbl{fill:#168578}.t-fortune .iso-lbl{fill:#94690f}.t-market .iso-lbl{fill:#3f62a0}.t-chance .iso-lbl{fill:#1f7d5c}.t-loss .iso-lbl,.iso-tile.flipped .iso-lbl{fill:#7a3f8e}
+.t-airport .iso-lbl,.t-arrival .iso-lbl,.t-return .iso-lbl{fill:#1f7896}.t-abroad .iso-lbl{fill:#16797b}.t-ramp .iso-lbl,.t-exit .iso-lbl{fill:#4e5b66}
+.iso-num{font-size:8.5px;font-weight:800;fill:#7d8a8e;pointer-events:none}
+.iso-roadline{stroke:#f2d27a;stroke-width:2;stroke-dasharray:6 6}
+.iso-ev{stroke:#fff;stroke-width:1.5}.iso-ev.ev-fortune{fill:#fbf0d2}.iso-ev.ev-chance{fill:#e0f2e9}.iso-ev.ev-toll{fill:#d9c58b}
+.iso-evicon{font-size:11px;font-weight:800;pointer-events:none}.iso-evicon.ev-fortune{fill:#94690f}.iso-evicon.ev-chance{fill:#1f7d5c}.iso-evicon.ev-toll{fill:#5c4a12}
+.iso-tag.bad{fill:#a2486f}.iso-tag.good{fill:#c0901f}.iso-tagtext{font-size:9px;font-weight:800;fill:#fff;pointer-events:none}
+.iso-shadow{fill:rgba(24,36,49,.08)}
+.iso-grass{fill:#b9dca4}.iso-grass.inner{opacity:.55}
+.iso-rock.l{fill:#8a7a68}.iso-rock.r{fill:#6d5f50}
+.iso-trunk{fill:#7b5a3c}.iso-tree{fill:#5fa36b}
+.iso-block.house{fill:#f4efe4}.iso-roof.house{fill:#c8664f}.iso-block.tower{fill:#e8eef2}.iso-roof.tower{fill:#1f7896}
+.iso-block.l{filter:brightness(.88)}.iso-block.r{filter:brightness(.75)}
+.iso-pole{stroke:#8b979f;stroke-width:2}.iso-sign{fill:#1d7a4f}.iso-signtext{font-size:10px;font-weight:800;fill:#fff}
+.iso-flight{fill:none;stroke:#1f7896;stroke-width:3;stroke-dasharray:2 10;stroke-linecap:round}.iso-flight.glow{stroke-width:14;opacity:.08;stroke-dasharray:none}
+.iso-plane{font-size:24px}
+.iso-cloud{fill:rgba(255,255,255,.85)}
+.iso-pawn{transition:transform var(--iso-step,.22s) linear}
+.iso-pawn-shadow{fill:rgba(24,36,49,.18)}
+.iso-pawn-stick{stroke-width:4;stroke-linecap:round}
+.iso-pawn-head{stroke:#fff;stroke-width:2.5}
+.iso-pawn-icon{font-size:13px;pointer-events:none}
+.iso-pawn.current .iso-pawn-head{stroke:#ffd76a;stroke-width:3.5}
+.iso-pawn.moving{filter:drop-shadow(0 4px 6px rgba(14,145,134,.45))}
+.iso-cam{position:absolute;right:10px;bottom:10px;display:flex;flex-direction:column;gap:5px;z-index:2}
+.iso-cam button{border:1px solid #dfe3dd;background:#fff;color:#182431;border-radius:9px;padding:6px 10px;font-size:11px;font-weight:800;box-shadow:0 5px 14px rgba(24,36,49,.1);text-align:left;cursor:pointer}
+.iso-cam button:hover{border-color:#0e9186}
+.iso-zoom{display:flex;gap:5px}.iso-zoom button{flex:1;text-align:center}
+/* 棋盤中央原本的拉霸、卡片、理財畫面，改成浮在左上角（全覽時那裡是空的） */
+.iso-wrap .board-center{position:absolute;top:10px;left:10px;width:min(330px,52%);zoom:.8;max-height:calc((100% - 20px)/.8);overflow:auto;z-index:1;grid-column:auto;grid-row:auto;background:rgba(255,255,255,.94);box-shadow:0 12px 30px rgba(24,36,49,.12);padding:16px;backdrop-filter:blur(4px)}
+.iso-wrap .board-center:empty{display:none}
+@media(prefers-reduced-motion:reduce){.iso-pawn{transition:none}}
+@media(max-width:760px){.iso-wrap{height:min(78vh,560px)}.iso-wrap .board-center{width:calc((100% - 20px)/.8);max-height:calc(45%/.8)}.iso-cam button{padding:5px 8px}}
+
+/* ---------- 單機版全螢幕桌面（body.table-mode，只在遊戲畫面） ---------- */
+/* 棋盤鋪滿畫面放在桌上；四角（5–8 人再加四邊中間）是玩家頭像；其他介面平常收起來，需要時才彈出。 */
+body.table-mode{overflow:hidden;background:#0d1820}
+body.table-mode .topbar,body.table-mode footer{display:none}
+body.table-mode .app-shell{max-width:none;padding:0;min-height:0}
+body.table-mode main{min-height:0}
+body.table-mode .table-game{position:fixed;inset:0;z-index:1;color:#eaf4f1}
+body.table-mode #board.iso-wrap{position:absolute;inset:0;height:auto;border:0;border-radius:0;background:radial-gradient(ellipse at 50% 45%,#1d3442 0%,#0f1d27 60%,#0a141b 100%)}
+body.table-mode .toast{z-index:60;bottom:96px;right:50%;transform:translate(50%,12px)}
+body.table-mode .toast.show{transform:translate(50%,0)}
+/* 桌子與桌上的卡 */
+.tbl-side.l{fill:#3e2c20}.tbl-side.r{fill:#2b1e16}
+.tbl-rim{fill:#5b4130}
+.tbl-felt{fill:url(#felt-grad)}
+.tbl-line{fill:none;stroke:rgba(255,255,255,.13);stroke-width:2;stroke-dasharray:10 8}
+.tbl-seatline{opacity:.9}
+.tbl-card-face{fill:#f8f6f0;stroke:rgba(0,0,0,.18);stroke-width:1}
+.tbl-card-edge{fill:#c9cfd2}
+.tbl-card-inner{fill:#fff;stroke-width:1.4}
+.tbl-card.tone-destiny .tbl-card-inner{fill:#f1e9fb;stroke:#8b5fc7}
+.tbl-card.tone-job .tbl-card-inner{fill:#e2f4ef;stroke:#0e9186}
+.tbl-card.tone-debt .tbl-card-inner{fill:#fbe7e3;stroke:#cc6d61}
+.tbl-card-icon{font-size:20px;pointer-events:none}
+.tbl-card-name{font-size:10px;font-weight:900;fill:#24343d;pointer-events:none}
+.tbl-card.down .tbl-card-face{fill:#173a4b;stroke:#0b2330}
+.tbl-card-back{fill:none;stroke:#e3c068;stroke-width:1.2}
+.tbl-card-backmark{font-size:11px;font-weight:900;fill:#e3c068;letter-spacing:2px;pointer-events:none}
+.tbl-card.empty .tbl-card-face{fill:rgba(255,255,255,.05);stroke:rgba(255,255,255,.32);stroke-dasharray:5 4}
+.tbl-card-empty{font-size:14px;fill:rgba(255,255,255,.3);pointer-events:none}
+.tbl-card[data-card]{cursor:pointer}
+.tbl-card[data-card]:hover .tbl-card-face{stroke:#ffd76a;stroke-width:3}
+.iso-board.table-mode .iso-shadow{fill:rgba(0,0,0,.22)}
+.viewer-card.card-back-view{background:#173a4b;color:#f3e5bd;border-color:#e3c068}
+.viewer-card.card-back-view .card-hint{color:#e3c068}.viewer-card.card-back-view .revealed-desc{color:#c9d8da}
+/* 中央浮出：拉霸、抽卡、選擇、暫停 */
+body.table-mode .iso-wrap .board-center{top:50%;left:50%;transform:translate(-50%,-52%);width:min(360px,calc(100vw - 32px));zoom:1;max-height:calc(100vh - 230px);z-index:5;border-radius:18px;box-shadow:0 24px 60px rgba(0,0,0,.45);background:rgba(255,255,255,.97);color:var(--ink)}
+body.table-mode .iso-wrap .board-center .card-continue[data-action="roll"]{width:100%;margin:6px 0 8px}
+/* 共用按鈕 */
+.tg-icon{width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.14);background:rgba(16,32,42,.86);color:#eaf4f1;font-size:17px;display:grid;place-items:center;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3);backdrop-filter:blur(8px)}
+.tg-icon.small{width:30px;height:30px;font-size:13px;box-shadow:none}
+.tg-icon:hover,.tg-pill:hover{border-color:#73d4c7}
+.tg-btn{border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:#eaf4f1;border-radius:999px;padding:8px 14px;font-weight:800;font-size:13px;cursor:pointer;white-space:nowrap}
+.tg-btn:hover{border-color:#73d4c7}
+.tg-btn.primary{background:#0e9186;border-color:#0e9186;color:#fff}.tg-btn.primary:hover{background:#0b7d73}
+.tg-btn:disabled{opacity:.45}
+/* 上方中間：季數＋景氣＋選單（7–8 人時，上中座位也在這一列） */
+.tg-top{position:absolute;top:14px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;z-index:20}
+.tg-pill{display:inline-flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid rgba(255,255,255,.14);background:rgba(16,32,42,.86);color:#eaf4f1;border-radius:999px;padding:8px 14px;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.3);backdrop-filter:blur(8px)}
+.tg-pill b{font-size:15px;color:#fff}.tg-pill small{font-size:11px;color:#9fb6b8;font-weight:700}
+.tg-econ{font-size:11px;font-weight:800;padding:3px 8px;border-radius:999px;background:#21414a;color:#bfe8de}
+.tg-econ.recession{background:#4b2a57;color:#f0d3fa}.tg-econ.boom{background:#5a4514;color:#ffe3a1}
+/* 座位頭像 */
+.tg-seats{position:absolute;inset:0;pointer-events:none;z-index:20}
+.tg-seat{pointer-events:auto;position:absolute;display:flex;align-items:center;gap:10px;border:0;background:none;padding:0;cursor:pointer;text-align:left;color:#eaf4f1}
+.tg-seat-slot .tg-seat{position:static}
+.tg-seat.pos-tl{top:14px;left:16px}.tg-seat.pos-bl{bottom:16px;left:16px}.tg-seat.pos-l{top:50%;left:16px;transform:translateY(-50%)}
+.tg-seat.pos-tr{top:14px;right:16px}.tg-seat.pos-br{bottom:16px;right:16px}.tg-seat.pos-r{top:50%;right:16px;transform:translateY(-50%)}
+.tg-seat.pos-tr,.tg-seat.pos-br,.tg-seat.pos-r{flex-direction:row-reverse;text-align:right}
+.tg-ring{flex:none;position:relative;width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--player-color) calc(var(--prog,0)*1%),rgba(255,255,255,.14) 0);box-shadow:0 10px 26px rgba(0,0,0,.4)}
+.tg-face{width:62px;height:62px;border-radius:50%;display:grid;place-items:center;font-size:32px;background:radial-gradient(circle at 35% 30%,#fff,#e8eeec);border:3px solid #10202a}
+.tg-seat.current .tg-ring{box-shadow:0 0 0 3px #ffd76a,0 0 26px rgba(255,215,106,.55),0 10px 26px rgba(0,0,0,.4)}
+.tg-seat.bankrupt{opacity:.5;filter:grayscale(.7)}
+.tg-now{position:absolute;bottom:-6px;left:50%;transform:translateX(-50%);background:#ffd76a;color:#3b2c00;font-size:10px;font-weight:900;border-radius:999px;padding:2px 7px;white-space:nowrap}
+.tg-meta{display:flex;flex-direction:column;gap:2px;padding:7px 12px;border-radius:12px;background:rgba(10,22,30,.72);border:1px solid rgba(255,255,255,.12);border-left:4px solid var(--player-color);min-width:132px;max-width:190px}
+.tg-seat.pos-tr .tg-meta,.tg-seat.pos-br .tg-meta,.tg-seat.pos-r .tg-meta{border-left:1px solid rgba(255,255,255,.12);border-right:4px solid var(--player-color)}
+.tg-meta b{font-size:14px;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tg-meta small{font-size:11px;color:#9fb6b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tg-meta strong{font-size:15px;font-weight:900;color:#fff}
+.tg-bar{display:block;height:4px;border-radius:9px;background:rgba(255,255,255,.14);overflow:hidden;margin-top:3px}.tg-bar i{display:block;height:100%;background:var(--player-color)}
+.tg-seat:hover .tg-meta,.tg-seat.open .tg-meta{border-color:rgba(255,255,255,.35)}
+/* 下方中間：回合列（7–8 人時，下中座位也在這一列） */
+.tg-bottom{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:10px;align-items:center;z-index:20;max-width:calc(100vw - 2*240px)}
+.tg-dock{display:flex;align-items:center;gap:10px;padding:8px 8px 8px 16px;border-radius:999px;background:rgba(16,32,42,.88);border:1px solid rgba(255,255,255,.12);box-shadow:0 14px 40px rgba(0,0,0,.35);backdrop-filter:blur(8px);min-width:0}
+.tg-dot{width:12px;height:12px;border-radius:50%;flex:none;box-shadow:0 0 0 3px rgba(255,255,255,.15)}
+.tg-dock-who{display:flex;flex-direction:column;min-width:0}
+.tg-dock-who b{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.tg-dock-who small{font-size:11px;color:#9fb6b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px}
+.tg-dock .bot-controls{margin:0;flex-wrap:nowrap}
+/* 右側回合面板（原本的 CURRENT TURN） */
+.tg-drawer{position:absolute;right:16px;top:118px;bottom:118px;width:min(380px,calc(100vw - 32px));z-index:25;display:flex;flex-direction:column;padding:0!important;border-radius:18px;border:1px solid rgba(255,255,255,.12);box-shadow:0 18px 50px rgba(0,0,0,.45);transform:translateX(calc(100% + 24px));transition:transform .28s ease,visibility .28s;visibility:hidden}
+.tg-drawer.open{transform:none;visibility:visible}
+.tg-drawer-head{display:flex;align-items:center;justify-content:space-between;padding:14px 18px 6px}
+.tg-drawer-head .eyebrow{margin:0}
+.tg-drawer-body{overflow:auto;padding:4px 20px 20px;flex:1}
+/* 浮動面板：景氣、選單、玩家資料 */
+.tg-panel{position:absolute;z-index:30;width:min(340px,calc(100vw - 24px));max-height:calc(100vh - 24px);overflow:auto;background:#fff;color:var(--ink);border-radius:16px;padding:16px;box-shadow:0 22px 60px rgba(0,0,0,.4)}
+.tg-panel .panel-title{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}.tg-panel .panel-title h3{margin:0}
+.tg-panel .econ-banner{margin:0 0 10px}
+.tg-link{margin-top:12px;border:0;background:none;color:var(--teal);font-weight:800;cursor:pointer;padding:4px 0}
+.tg-player{padding:0;width:min(420px,calc(100vw - 24px))}
+.tg-player .player-card{margin:0;box-shadow:none}
+.tg-menu{width:min(280px,calc(100vw - 24px));padding:10px}
+.tg-menu-tabs{display:flex;flex-direction:column;gap:2px;padding-bottom:8px;margin-bottom:8px;border-bottom:1px solid var(--line)}
+.tg-menu-tabs button{border:0;background:none;text-align:left;padding:9px 10px;border-radius:9px;font-weight:800;cursor:pointer;color:var(--ink)}
+.tg-menu-tabs button:hover{background:#f0f4f2}
+.tg-menu-actions .top-actions{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:auto}
+.tg-menu-actions .top-actions>*{text-align:left;justify-content:flex-start}
+.tg-menu-actions .save-status{display:block!important;padding:4px 10px;font-size:11px}
+/* 卡牌圖鑑、景氣與央行、紀錄：蓋在棋盤上的整頁 */
+body.table-mode #game .tab-page.active{position:absolute;inset:0;z-index:35;overflow:auto;background:var(--bg);color:var(--ink);padding:24px max(16px,calc((100vw - 1200px)/2)) 50px}
+.tg-close{display:none}
+body.table-mode .tg-close{display:inline-flex;flex:none}
+body.table-mode #game .tab-page .section-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+@media(max-width:900px){
+  .tg-meta{display:none}.tg-ring{width:56px;height:56px}.tg-face{width:48px;height:48px;font-size:24px}
+  .tg-bottom{max-width:calc(100vw - 2*84px)}.tg-dock-who small{display:none}
+  .tg-pill small{display:none}
+}
+@media(max-width:560px){
+  .tg-econ{display:none}
+  .tg-bottom{bottom:84px;max-width:calc(100vw - 24px)}
+  .tg-drawer{top:auto;bottom:0;right:0;left:0;width:auto;max-height:72vh;border-radius:18px 18px 0 0;transform:translateY(105%)}
+}
+@media(prefers-reduced-motion:reduce){.tg-drawer{transition:none}}
+
+/* ===== 企業版：等角棋盤的格子、罷工幽靈、桌上的事件卡 ===== */
+.t-start .iso-top,.t-start .iso-side{fill:#d8efe5}
+.t-global .iso-top,.t-global .iso-side{fill:#fbe4df}
+.t-personal .iso-top,.t-personal .iso-side{fill:#e1e9f6}
+.t-sector .iso-top,.t-sector .iso-side{fill:#f6ead3}
+.t-start .iso-lbl{fill:#168578}.t-global .iso-lbl{fill:#a94f47}.t-personal .iso-lbl{fill:#456696}.t-sector .iso-lbl{fill:#926a35}
+.iso-pawn.ghost .iso-pawn-stick{stroke-dasharray:3 3}
+.iso-pawn.ghost .iso-pawn-head{stroke:#b9a2d6;stroke-width:2.5}
+.iso-pawn.ghost .iso-pawn-icon{font-size:15px}
+.iso-pawn.ghost{animation:iso-ghost-float 2.4s ease-in-out infinite}
+@keyframes iso-ghost-float{50%{translate:0 -5px}}
+@media(prefers-reduced-motion:reduce){.iso-pawn.ghost{animation:none}}
+.tbl-card.tone-personal .tbl-card-inner{fill:#e8eef9;stroke:#5477a8}
+.tbl-card.tone-special .tbl-card-inner{fill:#f1e9fb;stroke:#8b5fc7}
+.viewer-card.scope-global{--deck-dark:#a94f47;--deck-light:#e0a39b}
+.viewer-card.scope-personal{--deck-dark:#456696;--deck-light:#a7bddc}
+.viewer-card.scope-sector{--deck-dark:#926a35;--deck-light:#dcc08f}
+.viewer-card .revealed-effects{display:flex;flex-wrap:wrap;justify-content:center;gap:5px;margin:8px 0}
+.tg-goals{margin-top:14px;padding-top:12px;border-top:1px solid var(--line)}.tg-goals .eyebrow{margin:0 0 4px}.tg-goals p.muted{font-size:12px;margin:0}
+.tg-link+.tg-link{margin-left:14px}
+.tg-head-actions{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap;justify-content:flex-end}
+#turn-drawer .current-player-slot{margin-top:16px}
+#turn-drawer .current-player-slot .player-card{color:var(--ink)}
+body.table-mode .iso-wrap .board-center .adjust-row{margin-top:10px}
+/* 聯準會快報、停工畫面本身就是深色卡片：外框改透明，不留白邊 */
+body.table-mode .iso-wrap .board-center.fed-live,body.table-mode .iso-wrap .board-center.strike-mode{padding:0;background:transparent;backdrop-filter:none}
+body.table-mode .iso-wrap .board-center .fed-broadcast,body.table-mode .iso-wrap .board-center .strike-scene{height:auto;min-height:280px;border-radius:18px}

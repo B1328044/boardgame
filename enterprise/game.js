@@ -98,7 +98,13 @@ const FED_RULES=[
   {id:'F10',name:'資產泡沫過熱',fields:['stockReturn3Pct','loanGrowth3Pct','fedRatePct'],formula:'股市三季 ≥ 30% 且放款三季 ≥ 20%'}
 ];
 const FED_PRIORITY=['F08','F09','F07','F03','F01','F06','F04','F02','F05','F10'];
-const BOARD = Array.from({length:24},(_,i)=> i===0?{type:'start',label:'出發'}:{type:['global','personal','sector'][(i-1)%3],label:{global:'全球事件',personal:'個人事件',sector:'產業事件'}[['global','personal','sector'][(i-1)%3]]});
+// 等角棋盤（personal/iso.js）的格子座標：7×7 外圈剛好 24 格，順序與 BOARD 相同；企業版沒有高速公路與國外島。
+const MAP=(()=>{
+  const n=7,r=[];
+  for(let y=n-1;y>=1;y--)r.push([n-1,y]);for(let x=n-1;x>=1;x--)r.push([x,0]);for(let y=0;y<=n-2;y++)r.push([0,y]);for(let x=0;x<=n-2;x++)r.push([x,n-1]);
+  return {n,m:0,k:0,main:r,highway:[],abroad:[]};
+})();
+const BOARD =Array.from({length:24},(_,i)=> i===0?{type:'start',label:'出發'}:{type:['global','personal','sector'][(i-1)%3],label:{global:'全球事件',personal:'個人事件',sector:'產業事件'}[['global','personal','sector'][(i-1)%3]]});
 
 
 
@@ -744,6 +750,383 @@ function isNewerGame(incoming,current){
 }
 
 
+// 等角（半 2D 俯視）棋盤：主島＋中央高速公路＋右上角的浮空島（國外），可拖曳、縮放。
+// 單機版（app.js）與連線大螢幕（online/host.js）共用。地圖大小固定為「剛好看得到兩座島再往外一些」，
+// 最小縮放就是全覽，放大後只能在這個範圍內拖曳。
+// 用法：const board=createIsoBoard(); 把 board.el 放進畫面；每次狀態改變呼叫 board.render(model)。
+//   board.follow(key,{y,s,ms})：鏡頭飛到某一格（連線大螢幕跟著目前玩家）。
+//   model.tiles：{main:[{type,flipped,boosted}], highway:['fortune',...], abroad:['arrival',...]}
+//   model.pawns：[{id,key:'main-3',color:'#0f9688',icon:'🧾',name,current,moving}]
+//   model.activeKey：要標亮的格子（走路動畫目前所在格）
+// 桌面模式 createIsoBoard({table:true,onCard})（單機版全螢幕）：
+//   棋盤放在一張等角桌子上；國外只留格子（沒有岩石、樹、雲）；沒有鏡頭按鈕（拖曳、滾輪、兩指、方向鍵照舊）；
+//   全覽時也能拖去看桌緣。每位玩家面前的桌上固定 TABLE_SLOTS 張卡：
+//   model.seats：[{pos:'bl'|'l'|'tl'|'t'|'tr'|'r'|'br'|'b', color, cards:[{face:'up'|'down'|'empty', icon, name, tone}]}]
+//   點卡片呼叫 onCard(座位索引, 卡片索引)。
+
+const TABLE_SLOTS=5;
+// 其他地圖（企業版）：createIsoBoard({map,title,backMark})；map 沒有 highway／abroad 時不畫高速公路、國外島與機場裝飾。
+//   model.tiles.main[i].label 可覆寫格子名稱；model.pawns[i].cls 可加額外 class（例如罷工幽靈 'ghost'）。
+function createIsoBoard({table:tableMode=false,onCard=null,map=MAP,title='人生棋局棋盤',backMark='人生'}={}){
+  const W=96,H=48,DEPTH=12,MARGIN=40,NS='http://www.w3.org/2000/svg';
+  const LABEL={start:'出發',global:'全球',personal:'個人',sector:'產業',home:'家鄉',fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',exit:'出口',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國'};
+  const ICON={start:'↗',global:'◎',personal:'◇',sector:'▦',home:'⌂',fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',airport:'✈',ramp:'⇢',exit:'⇠',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡'};
+  const iso=(x,y)=>({x:(x-y)*W/2,y:(x+y)*H/2});
+  const unIso=p=>({gx:(p.x/(W/2)+p.y/(H/2))/2,gy:(p.y/(H/2)-p.x/(W/2))/2});
+  const {n,k}=map,hasAbroad=map.abroad.length>0;
+  // 浮空島放在右上邊外側（畫面右上角）。
+  const edgeMid=iso((n-1)*.62,0),ic0=iso((k-1)/2,(k-1)/2);
+  const islandOrigin={x:edgeMid.x+W*1.15-ic0.x,y:edgeMid.y-H*(k*.5+2.1)-ic0.y};
+  const islandMid={x:islandOrigin.x+ic0.x,y:islandOrigin.y+ic0.y};
+  const center=key=>{
+    const [t,iStr]=key.split('-'),i=Number(iStr);
+    const xy=t==='main'?map.main[i]:t==='highway'?map.highway[i]:map.abroad[i];
+    if(!xy)return {x:0,y:0};
+    const p=iso(xy[0],xy[1]);
+    return t==='abroad'?{x:p.x+islandOrigin.x,y:p.y+islandOrigin.y}:p;
+  };
+  const allKeys=[...map.main.map((_,i)=>`main-${i}`),...map.highway.map((_,i)=>`highway-${i}`),...map.abroad.map((_,i)=>`abroad-${i}`)];
+  // 固定的地圖範圍：所有格子、浮空島的岩石與上方的棋子空間，再往外留一點邊。
+  // 桌面模式改由 layoutTable() 依座位重新計算（框住格子與桌上的卡），pan 是可拖曳的範圍（整張桌子）。
+  let rect=(()=>{
+    const pts=allKeys.map(center);
+    const x0=Math.min(...pts.map(p=>p.x))-W/2,x1=Math.max(...pts.map(p=>p.x))+W/2;
+    const y0=Math.min(...pts.map(p=>p.y))-H/2-56,y1=Math.max(hasAbroad?islandMid.y+k*H*1.05:-Infinity,...pts.map(p=>p.y+H/2+DEPTH+14));
+    return {x:x0-MARGIN,y:y0-MARGIN,w:x1-x0+2*MARGIN,h:y1-y0+2*MARGIN};
+  })();
+  let pan=rect;
+
+  /* ---------- 桌面模式：桌子與座位 ---------- */
+  // 桌子是格子座標裡的正方形（等角投影後是菱形），四角在畫面的上、右、下、左；四條邊各面向畫面的一個角落。
+  // 座位用桌子周長上的位置 t 表示：0 左角、1 上角、2 右角、3 下角（0→1 是左上邊，依此類推）。
+  const TABLE_D=30,EDGE=2.6;
+  const table=(()=>{
+    const g=allKeys.map(kk=>unIso(center(kk)));
+    const x0=Math.min(...g.map(p=>p.gx))-.5,x1=Math.max(...g.map(p=>p.gx))+.5,y0=Math.min(...g.map(p=>p.gy))-.5,y1=Math.max(...g.map(p=>p.gy))+.5;
+    const cx=(x0+x1)/2,cy=(y0+y1)/2,half=Math.max(x1-x0,y1-y0)/2+EDGE;
+    return {x0:cx-half,x1:cx+half,y0:cy-half,y1:cy+half,side:2*half};
+  })();
+  const tc=[iso(table.x0,table.y0),iso(table.x1,table.y0),iso(table.x1,table.y1),iso(table.x0,table.y1)];
+  // 四條邊：起點、終點與往桌子中央的方向。
+  const EDGES=[
+    {a:[table.x0,table.y1],b:[table.x0,table.y0],v:[1,0]},   // 左上邊：左角 → 上角
+    {a:[table.x0,table.y0],b:[table.x1,table.y0],v:[0,1]},   // 右上邊：上角 → 右角
+    {a:[table.x1,table.y0],b:[table.x1,table.y1],v:[-1,0]},  // 右下邊：右角 → 下角
+    {a:[table.x1,table.y1],b:[table.x0,table.y1],v:[0,-1]}   // 左下邊：下角 → 左角
+  ];
+  // 畫面位置 → 桌子周長位置。角落的玩家面對邊的中點；四邊中間的玩家面對桌角，卡片排在相鄰那條邊上。
+  const SEAT_T={l:0,tl:.5,t:1,tr:1.5,r:2,br:2.5,b:3,bl:3.5};
+  const PAIR={tl:'l',tr:'t',br:'r',bl:'b'};   // 和角落玩家共用同一條邊的「中間」座位
+  let cardScale=1,seatRows=[];
+  function seatT(pos,present){
+    if(SEAT_T[pos]%1===0)return SEAT_T[pos]+.27;                 // 中間座位：排在桌角旁邊那條邊的前段
+    return present.has(PAIR[pos])?SEAT_T[pos]+.23:SEAT_T[pos];    // 角落座位：同一條邊有人時讓到後段
+  }
+  const cardDims=()=>({w:1.0*cardScale,h:1.42*cardScale,gap:.22*cardScale,inset:1.2*cardScale});
+  // 依座位算出每排卡片的位置（格子座標），並重新計算鏡頭範圍。
+  function layoutTable(seats){
+    const present=new Set(seats.map(s=>s.pos));
+    cardScale=seats.length>4?.82:1;
+    const C=cardDims(),total=TABLE_SLOTS*C.w+(TABLE_SLOTS-1)*C.gap;
+    seatRows=seats.map(s=>{
+      const t=seatT(s.pos,present),e=EDGES[Math.floor(t)%4],f=t-Math.floor(t);
+      const ux=Math.sign(e.b[0]-e.a[0]),uy=Math.sign(e.b[1]-e.a[1]);
+      return {ex:e.a[0]+(e.b[0]-e.a[0])*f,ey:e.a[1]+(e.b[1]-e.a[1])*f,u:[ux,uy],v:e.v,total};
+    });
+    const ps=allKeys.map(center).flatMap(c=>[[c.x-W/2,c.y-H/2-44],[c.x+W/2,c.y+H/2+DEPTH]]);
+    for(const r of seatRows)for(const du of [-r.total/2,r.total/2])for(const dv of [.3,C.inset+C.h/2]){const p=iso(r.ex+r.u[0]*du+r.v[0]*dv,r.ey+r.u[1]*du+r.v[1]*dv);ps.push([p.x,p.y])}
+    const xs=ps.map(p=>p[0]),ys=ps.map(p=>p[1]),M=30;
+    const x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    rect={x:x0-M,y:y0-M,w:x1-x0+2*M,h:y1-y0+2*M};
+    const txs=tc.map(p=>p.x),tys=tc.map(p=>p.y);
+    const px0=Math.min(...txs,rect.x),px1=Math.max(...txs,rect.x+rect.w),py0=Math.min(...tys,rect.y),py1=Math.max(Math.max(...tys)+TABLE_D,rect.y+rect.h);
+    pan={x:px0-M,y:py0-M,w:px1-px0+2*M,h:py1-py0+2*M};
+  }
+
+  const el=document.createElement('div');el.className=`iso-board${tableMode?' table-mode':''}`;el.tabIndex=0;
+  el.setAttribute('aria-label','等角棋盤：拖曳移動、滾輪或兩指縮放、方向鍵平移');
+  el.innerHTML=`<svg class="iso-svg" role="img" aria-label="${title}">${tableMode?'<defs><radialGradient id="felt-grad" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#357b78"/><stop offset="1" stop-color="#1c4a4c"/></radialGradient></defs>':''}<g class="iso-world"><g class="iso-table"></g><g class="iso-static"></g><g class="iso-cards"></g><g class="iso-pawns"></g></g></svg>
+    ${tableMode?'':`<div class="iso-cam"><button type="button" data-iso="main">🏠 主島</button>${hasAbroad?'<button type="button" data-iso="island">🏝 國外島</button>':''}<button type="button" data-iso="all">⤢ 全覽</button><span class="iso-zoom"><button type="button" data-iso="in" aria-label="放大">＋</button><button type="button" data-iso="out" aria-label="縮小">－</button></span></div>`}`;
+  const svg=el.querySelector('svg'),world=el.querySelector('.iso-world'),tableG=el.querySelector('.iso-table'),staticG=el.querySelector('.iso-static'),cardsG=el.querySelector('.iso-cards'),pawnsG=el.querySelector('.iso-pawns');
+  const mk=(tag,attrs,parent)=>{const e=document.createElementNS(NS,tag);for(const [a,v] of Object.entries(attrs))e.setAttribute(a,v);if(parent)parent.appendChild(e);return e};
+  const txt=(parent,attrs,text)=>{const e=mk('text',attrs,parent);e.textContent=text;return e};
+  const pts=a=>a.map(q=>`${q[0]},${q[1]}`).join(' ');
+  const P=(gx,gy)=>{const p=iso(gx,gy);return [p.x,p.y]};
+
+  /* ---------- 桌子 ---------- */
+  function drawTable(){
+    tableG.textContent='';
+    const c=tc.map(p=>[p.x,p.y]),down=q=>[q[0],q[1]+TABLE_D];
+    // 看得到的兩個側面：左前（左角→下角）與右前（下角→右角）
+    mk('polygon',{points:pts([c[3],c[2],down(c[2]),down(c[3])]),class:'tbl-side l'},tableG);
+    mk('polygon',{points:pts([c[2],c[1],down(c[1]),down(c[2])]),class:'tbl-side r'},tableG);
+    mk('polygon',{points:pts(c),class:'tbl-rim'},tableG);
+    const r=.55,felt=[P(table.x0+r,table.y0+r),P(table.x1-r,table.y0+r),P(table.x1-r,table.y1-r),P(table.x0+r,table.y1-r)];
+    mk('polygon',{points:pts(felt),class:'tbl-felt'},tableG);
+    const r2=1,line=[P(table.x0+r2,table.y0+r2),P(table.x1-r2,table.y0+r2),P(table.x1-r2,table.y1-r2),P(table.x0+r2,table.y1-r2)];
+    mk('polygon',{points:pts(line),class:'tbl-line'},tableG);
+  }
+
+  /* ---------- 格子 ---------- */
+  function tile(g,key,type,{road=false,event=null,flipped=false,boosted=false,label=null}={}){
+    const c=center(key),f=(W/2-3)/(W/2);
+    const T=[[c.x,c.y-H/2],[c.x+W/2,c.y],[c.x,c.y+H/2],[c.x-W/2,c.y]].map(q=>[c.x+(q[0]-c.x)*f,c.y+(q[1]-c.y)*f]);
+    const down=q=>[q[0],q[1]+DEPTH];
+    const tg=mk('g',{class:`iso-tile t-${road?'road':type}${flipped?' flipped':''}`,'data-node':key},g);
+    mk('polygon',{points:pts([T[3],T[2],down(T[2]),down(T[3])]),class:'iso-side l'},tg);
+    mk('polygon',{points:pts([T[2],T[1],down(T[1]),down(T[2])]),class:'iso-side r'},tg);
+    mk('polygon',{points:pts(T),class:'iso-top'},tg);
+    if(road){
+      mk('line',{x1:c.x+W/4-4,y1:c.y-H/4+2,x2:c.x-W/4+4,y2:c.y+H/4-2,class:'iso-roadline'},tg);
+      if(event){mk('circle',{cx:c.x,cy:c.y-1,r:10,class:`iso-ev ev-${event}`},tg);txt(tg,{x:c.x,y:c.y+3,'text-anchor':'middle',class:`iso-evicon ev-${event}`},ICON[event])}
+      return;
+    }
+    txt(tg,{x:c.x,y:c.y+2,'text-anchor':'middle',class:'iso-lbl'},`${ICON[type]} ${label||LABEL[type]}`);
+    const [t,i]=key.split('-');
+    txt(tg,{x:c.x,y:c.y+15,'text-anchor':'middle',class:'iso-num'},t==='main'?String(i).padStart(2,'0'):t==='abroad'?`A${Number(i)+1}`:`H${Number(i)+1}`);
+    if(flipped||boosted){const w=34;mk('rect',{x:c.x-w/2,y:c.y-H/2+2,width:w,height:13,rx:6.5,class:flipped?'iso-tag bad':'iso-tag good'},tg);txt(tg,{x:c.x,y:c.y-H/2+11.5,'text-anchor':'middle',class:'iso-tagtext'},flipped?'衰退':'×1.5')}
+  }
+  // 等角方塊（房子、塔台）：以底面中心 (cx,cy) 為準，邊長 w（以格子為單位）、高 h（像素）。
+  function block(g,cx,cy,w,d,h,cls){
+    const hw=w*W/2,hh=w*H/2;
+    const L=[cx-hw,cy],F=[cx,cy+hh],R=[cx+hw,cy],Bk=[cx,cy-hh];
+    const up=q=>[q[0],q[1]-h];
+    mk('polygon',{points:pts([L,F,up(F),up(L)]),class:`iso-block ${cls} l`},g);
+    mk('polygon',{points:pts([F,R,up(R),up(F)]),class:`iso-block ${cls} r`},g);
+    mk('polygon',{points:pts([up(L),up(F),up(R),up(Bk)]),class:`iso-roof ${cls}`},g);
+  }
+  function cloud(g,x,y,s){for(const [dx,dy,r] of [[0,0,22],[24,-8,18],[46,2,20],[20,8,20]])mk('ellipse',{cx:x+dx*s,cy:y+dy*s,rx:r*s*1.4,ry:r*s*.75,class:'iso-cloud'},g)}
+
+  let tileSig='';
+  function drawStatic(tiles){
+    staticG.textContent='';
+    const g=staticG;
+    const isl=mk('g',{class:'iso-island'},g);
+    if(!hasAbroad){}
+    else if(tableMode){
+      // 桌面模式：國外只留格子，直接放在桌上
+      const ic=[iso(-.6,-.6),iso(k-.4,-.6),iso(k-.4,k-.4),iso(-.6,k-.4)].map(p=>[p.x+islandOrigin.x,p.y+islandOrigin.y+DEPTH+6]);
+      mk('polygon',{points:pts(ic),class:'iso-shadow'},isl);
+    }else{
+      // 浮空島：岩石＋草地＋格子（畫在最底層，主島會蓋住垂下來的岩石）
+      const ic=[iso(-.6,-.6),iso(k-.4,-.6),iso(k-.4,k-.4),iso(-.6,k-.4)].map(p=>[p.x+islandOrigin.x,p.y+islandOrigin.y]);
+      const mid=[(ic[0][0]+ic[2][0])/2,(ic[0][1]+ic[2][1])/2],tip=[mid[0]+6,mid[1]+k*H*1.05],kink=[mid[0]-W*.4,ic[2][1]+H*1.2];
+      mk('polygon',{points:pts([[ic[3][0],ic[3][1]+DEPTH],[ic[2][0],ic[2][1]+DEPTH],kink,tip]),class:'iso-rock l'},isl);
+      mk('polygon',{points:pts([[ic[2][0],ic[2][1]+DEPTH],[ic[1][0],ic[1][1]+DEPTH],tip,kink]),class:'iso-rock r'},isl);
+      mk('polygon',{points:pts(ic.map(p=>[p[0],p[1]+DEPTH])),class:'iso-grass'},isl);
+    }
+    map.abroad.map((xy,i)=>({xy,i})).sort((a,b)=>(a.xy[0]+a.xy[1])-(b.xy[0]+b.xy[1])||a.xy[0]-b.xy[0])
+      .forEach(({i})=>tile(isl,`abroad-${i}`,tiles.abroad[i]||'abroad'));
+    if(hasAbroad&&!tableMode)for(const [dx,dy] of [[-10,0],[12,6],[0,-10]]){const x=islandMid.x+dx,y=islandMid.y+dy;mk('rect',{x:x-2,y:y-12,width:4,height:12,class:'iso-trunk'},isl);mk('circle',{cx:x,cy:y-18,r:9,class:'iso-tree'},isl)}
+    // 主島：陰影、中央草地、格子（依 x+y 由後往前畫）
+    const cs=[iso(-.6,-.6),iso(n-.4,-.6),iso(n-.4,n-.4),iso(-.6,n-.4)];
+    mk('polygon',{points:pts(cs.map(p=>[p.x,p.y+DEPTH+10])),class:'iso-shadow'},g);
+    const inner=[iso(.6,.6),iso(n-1.6,.6),iso(n-1.6,n-1.6),iso(.6,n-1.6)];
+    mk('polygon',{points:pts(inner.map(p=>[p.x,p.y])),class:'iso-grass inner'},g);
+    const all=[...map.main.map((xy,i)=>({xy,key:`main-${i}`,t:tiles.main[i]})),...map.highway.map((xy,i)=>({xy,key:`highway-${i}`,road:true,ev:tiles.highway[i]}))]
+      .sort((a,b)=>(a.xy[0]+a.xy[1])-(b.xy[0]+b.xy[1])||a.xy[0]-b.xy[0]);
+    const tg=mk('g',{},g);
+    for(const x of all){if(x.road)tile(tg,x.key,'road',{road:true,event:x.ev});else tile(tg,x.key,x.t.type,{flipped:x.t.flipped,boosted:x.t.boosted,label:x.t.label})}
+    // 裝飾：家鄉的房子、機場塔台、交流道路牌
+    const deco=mk('g',{},g),home=center('main-0');block(deco,home.x+36,home.y-2,.2,.2,18,'house');
+    const ai=tiles.main.findIndex(t=>t.type==='airport'),air=center(`main-${ai}`);if(ai>=0)block(deco,air.x+36,air.y-2,.12,.12,32,'tower');
+    const ri=tiles.main.findIndex(t=>t.type==='ramp'),rc=center(`main-${ri}`);
+    if(ri>=0){
+      mk('line',{x1:rc.x,y1:rc.y-34,x2:rc.x,y2:rc.y-8,class:'iso-pole'},deco);
+      mk('rect',{x:rc.x-30,y:rc.y-52,width:60,height:18,rx:3,class:'iso-sign'},deco);txt(deco,{x:rc.x,y:rc.y-39,'text-anchor':'middle',class:'iso-signtext'},'↙ 高速公路');
+    }
+    if(ai<0||!hasAbroad)return;
+    // 航線：機場 → 入境
+    const a1=center('abroad-0'),ctrl={x:Math.min(air.x,a1.x)-150,y:(air.y+a1.y)/2-30};
+    const d=`M${air.x},${air.y-30} Q${ctrl.x},${ctrl.y} ${a1.x},${a1.y-24}`;
+    mk('path',{d,class:'iso-flight glow'},g);mk('path',{d,class:'iso-flight'},g);
+    const tp=.55,mx=(1-tp)**2*air.x+2*(1-tp)*tp*ctrl.x+tp**2*a1.x,my=(1-tp)**2*(air.y-30)+2*(1-tp)*tp*ctrl.y+tp**2*(a1.y-24);
+    txt(g,{x:mx,y:my+7,'text-anchor':'middle',class:'iso-plane'},'✈️');
+    if(!tableMode){const sky=mk('g',{},g);cloud(sky,islandMid.x+W*1.6,islandMid.y+H*1.2,.8);cloud(sky,islandMid.x-W*1.4,islandMid.y-H*2.2,.6)}
+  }
+
+  /* ---------- 桌上的卡片（桌面模式） ---------- */
+  function drawCards(seats){
+    cardsG.textContent='';
+    const C=cardDims();
+    seats.forEach((seat,si)=>{
+      const R=seatRows[si];if(!R)return;
+      const {ex,ey,u:[ux,uy],v:[vx,vy],total}=R;
+      const sg=mk('g',{class:'tbl-seat','data-seat':si},cardsG);
+      // 座位色的桌邊標示
+      const a=-total/2-.35*cardScale,b=total/2+.35*cardScale,d0=.35*cardScale,d1=d0+.12;
+      mk('polygon',{points:pts([P(ex+ux*a+vx*d0,ey+uy*a+vy*d0),P(ex+ux*b+vx*d0,ey+uy*b+vy*d0),P(ex+ux*b+vx*d1,ey+uy*b+vy*d1),P(ex+ux*a+vx*d1,ey+uy*a+vy*d1)]),class:'tbl-seatline',style:`fill:${seat.color}`},sg);
+      // 依畫面深度排序（後面的先畫）
+      const slots=[...Array(TABLE_SLOTS)].map((_,i)=>{
+        const off=-total/2+C.w/2+i*(C.w+C.gap);
+        return {i,cx:ex+ux*off+vx*C.inset,cy:ey+uy*off+vy*C.inset,card:seat.cards[i]||{face:'empty'}};
+      }).sort((p,q)=>(p.cx+p.cy)-(q.cx+q.cy));
+      for(const s of slots){
+        const hw=C.w/2,hh=C.h/2,c=s.card;
+        const corner=(du,dv)=>P(s.cx+ux*du+vx*dv,s.cy+uy*du+vy*dv);
+        const quad=[corner(-hw,-hh),corner(hw,-hh),corner(hw,hh),corner(-hw,hh)];
+        const cg=mk('g',{class:`tbl-card ${c.face}${c.tone?` tone-${c.tone}`:''}`},sg);
+        if(c.face!=='empty'){
+          cg.setAttribute('data-card',`${si}:${s.i}`);cg.setAttribute('role','button');
+          mk('title',{},cg).textContent=c.face==='down'?'蓋著的卡':(c.name||'');
+          const th=3,dn=q=>[q[0],q[1]+th];
+          const lowIdx=[0,1,2,3].sort((p,q)=>quad[q][1]-quad[p][1])[0];
+          const l=quad[(lowIdx+3)%4],r=quad[(lowIdx+1)%4],lo=quad[lowIdx];
+          mk('polygon',{points:pts([l,lo,dn(lo),dn(l)]),class:'tbl-card-edge'},cg);
+          mk('polygon',{points:pts([lo,r,dn(r),dn(lo)]),class:'tbl-card-edge'},cg);
+        }
+        mk('polygon',{points:pts(quad),class:'tbl-card-face'},cg);
+        const m=P(s.cx,s.cy),fs=cardScale;
+        if(c.face==='up'){
+          const ins=.09*fs,inner=[corner(-hw+ins,-hh+ins),corner(hw-ins,-hh+ins),corner(hw-ins,hh-ins),corner(-hw+ins,hh-ins)];
+          mk('polygon',{points:pts(inner),class:'tbl-card-inner'},cg);
+          txt(cg,{x:m[0],y:m[1]-2*fs,'text-anchor':'middle',class:'tbl-card-icon',style:`font-size:${20*fs}px`},c.icon||'');
+          txt(cg,{x:m[0],y:m[1]+14*fs,'text-anchor':'middle',class:'tbl-card-name',style:`font-size:${10*fs}px`},(c.name||'').slice(0,5));
+        }else if(c.face==='down'){
+          const ins=.1*fs,inner=[corner(-hw+ins,-hh+ins),corner(hw-ins,-hh+ins),corner(hw-ins,hh-ins),corner(-hw+ins,hh-ins)];
+          mk('polygon',{points:pts(inner),class:'tbl-card-back'},cg);
+          txt(cg,{x:m[0],y:m[1]+5*fs,'text-anchor':'middle',class:'tbl-card-backmark',style:`font-size:${11*fs}px`},backMark);
+        }else{
+          txt(cg,{x:m[0],y:m[1]+4*fs,'text-anchor':'middle',class:'tbl-card-empty'},'＋');
+        }
+      }
+    });
+  }
+
+  /* ---------- 棋子 ---------- */
+  const pawnEls=new Map();
+  function drawPawns(pawns,activeKey){
+    staticG.querySelectorAll('.iso-tile.active').forEach(t=>t.classList.remove('active'));
+    if(activeKey)staticG.querySelector(`[data-node="${activeKey}"]`)?.classList.add('active');
+    const seen=new Set(),groups=new Map();
+    for(const p of pawns){if(!groups.has(p.key))groups.set(p.key,[]);groups.get(p.key).push(p)}
+    // 同一格多人時排成小圓圈；目前玩家畫在最上面。
+    const order=[...pawns].sort((a,b)=>(a.current||a.moving)-(b.current||b.moving));
+    for(const p of order){
+      seen.add(p.id);
+      const list=groups.get(p.key),idx=list.indexOf(p),cnt=list.length,c=center(p.key);
+      const ang=cnt>1?idx/cnt*Math.PI*2:0,r=cnt>1?16:0,x=c.x+Math.cos(ang)*r,y=c.y+Math.sin(ang)*r*.5;
+      let g=pawnEls.get(p.id);
+      if(!g){
+        g=mk('g',{class:'iso-pawn'},null);
+        mk('ellipse',{cx:0,cy:2,rx:12,ry:6,class:'iso-pawn-shadow'},g);
+        mk('line',{x1:0,y1:0,x2:0,y2:-18,class:'iso-pawn-stick'},g);
+        mk('circle',{cx:0,cy:-26,r:13,class:'iso-pawn-head'},g);
+        mk('text',{x:0,y:-21.5,'text-anchor':'middle',class:'iso-pawn-icon'},g);
+        mk('title',{},g);
+        pawnEls.set(p.id,g);
+        g.style.transform=`translate(${x}px,${y}px)`;
+      }
+      g.querySelector('.iso-pawn-stick').style.stroke=p.color;g.querySelector('.iso-pawn-head').style.fill=p.color;
+      g.querySelector('.iso-pawn-icon').textContent=p.icon||'';g.querySelector('title').textContent=p.name||'';
+      g.classList.toggle('current',!!p.current);g.classList.toggle('moving',!!p.moving);
+      if(p.cls!==g.dataset.cls){if(g.dataset.cls)g.classList.remove(g.dataset.cls);if(p.cls)g.classList.add(p.cls);g.dataset.cls=p.cls||''}
+      g.style.transform=`translate(${x}px,${y}px)`;
+      pawnsG.appendChild(g);
+    }
+    for(const [id,g] of pawnEls)if(!seen.has(id)){g.remove();pawnEls.delete(id)}
+  }
+
+  /* ---------- 鏡頭 ---------- */
+  const cam={x:0,y:0,s:1};let userMoved=false,anim=null;
+  const reduce=()=>matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const vw=()=>el.clientWidth,vh=()=>el.clientHeight;
+  const minScale=()=>Math.min(vw()/rect.w,vh()/rect.h)||1;
+  const maxScale=()=>Math.max(2.4,minScale()*3);
+  function clamp(){
+    if(!vw()||!vh())return;
+    cam.s=Math.min(maxScale(),Math.max(minScale(),cam.s));
+    // 可拖曳範圍（pan）比畫面小的方向置中；比畫面大的方向只能在範圍內移動。
+    // 一般模式 pan＝地圖範圍；桌面模式 pan＝整張桌子，所以全覽時也能拖曳。
+    const fitX=pan.w*cam.s<=vw()+.5,fitY=pan.h*cam.s<=vh()+.5;
+    cam.x=fitX?(vw()-rect.w*cam.s)/2-rect.x*cam.s:Math.min(-pan.x*cam.s,Math.max(vw()-(pan.x+pan.w)*cam.s,cam.x));
+    cam.y=fitY?(vh()-rect.h*cam.s)/2-rect.y*cam.s:Math.min(-pan.y*cam.s,Math.max(vh()-(pan.y+pan.h)*cam.s,cam.y));
+  }
+  const apply=()=>world.setAttribute('transform',`translate(${cam.x},${cam.y}) scale(${cam.s})`);
+  const focus=(pt,s)=>({x:vw()/2-pt.x*s,y:vh()/2-pt.y*s,s});
+  function flyTo(t,ms=600,free=false){
+    cancelAnimationFrame(anim);
+    const from={...cam};Object.assign(cam,t);if(!free)clamp();const to={...cam};Object.assign(cam,from);
+    if(reduce()){Object.assign(cam,to);apply();return}
+    const t0=performance.now(),ease=x=>x<.5?2*x*x:1-(-2*x+2)**2/2;
+    const step=now=>{const q=Math.min(1,(now-t0)/ms),e=ease(q);for(const k2 of ['x','y','s'])cam[k2]=from[k2]+(to[k2]-from[k2])*e;apply();if(q<1)anim=requestAnimationFrame(step)};
+    anim=requestAnimationFrame(step);
+  }
+  // 全覽：以地圖範圍（rect）置中。
+  function fit(){userMoved=false;cam.s=minScale();cam.x=(vw()-rect.w*cam.s)/2-rect.x*cam.s;cam.y=(vh()-rect.h*cam.s)/2-rect.y*cam.s;clamp();apply()}
+  const mainCenter=iso((n-1)/2,(n-1)/2);
+  const views={
+    all:()=>({...focus({x:rect.x+rect.w/2,y:rect.y+rect.h/2},minScale())}),
+    main:()=>focus({x:mainCenter.x,y:mainCenter.y},Math.max(minScale(),Math.min(vw()/(n*W*1.05),vh()/(n*H*1.25+80)))),
+    island:()=>focus({x:islandMid.x,y:islandMid.y+20},Math.max(minScale(),Math.min(vw()/(k*W*1.7),vh()/(k*H*3.2))))
+  };
+  function zoomAt(f,px=vw()/2,py=vh()/2){
+    const s=Math.min(maxScale(),Math.max(minScale(),cam.s*f)),r=s/cam.s;
+    cam.x=px-(px-cam.x)*r;cam.y=py-(py-cam.y)*r;cam.s=s;userMoved=true;clamp();apply();
+  }
+  el.addEventListener('click',e=>{const b=e.target.closest('[data-iso]');if(!b)return;const a=b.dataset.iso;
+    if(a==='in')return zoomAt(1.25);if(a==='out')return zoomAt(1/1.25);
+    userMoved=a!=='all';flyTo(views[a]())});
+  const ptrs=new Map();let last=null,pinch=null,vel={x:0,y:0},lastT=0,down=null;
+  el.addEventListener('pointerdown',e=>{
+    if(e.target.closest('button'))return;
+    // 記下按下的卡片：放開時幾乎沒移動就當作點擊（拖曳時會 setPointerCapture，click 事件拿不到卡片）
+    down={x:e.clientX,y:e.clientY,card:e.target.closest('[data-card]')?.dataset.card||null};
+    el.setPointerCapture(e.pointerId);ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});cancelAnimationFrame(anim);el.classList.add('dragging');
+    if(ptrs.size===2){const [a,b]=[...ptrs.values()];pinch=Math.hypot(a.x-b.x,a.y-b.y)}
+    last={x:e.clientX,y:e.clientY};lastT=performance.now();vel={x:0,y:0};
+  });
+  el.addEventListener('pointermove',e=>{
+    if(!ptrs.has(e.pointerId))return;
+    // 滑鼠其實沒按著（放開事件遺失）：不要把單純的移動當成拖曳。
+    if(e.pointerType==='mouse'&&e.buttons===0){ptrs.delete(e.pointerId);pinch=null;down=null;el.classList.remove('dragging');return}
+    ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(ptrs.size===2&&pinch){const [a,b]=[...ptrs.values()],d=Math.hypot(a.x-b.x,a.y-b.y),r=el.getBoundingClientRect();zoomAt(d/pinch,(a.x+b.x)/2-r.left,(a.y+b.y)/2-r.top);pinch=d;return}
+    const now=performance.now(),dx=e.clientX-last.x,dy=e.clientY-last.y,dt=Math.max(1,now-lastT);
+    if(Math.abs(dx)+Math.abs(dy)>0)userMoved=true;
+    cam.x+=dx;cam.y+=dy;clamp();apply();vel={x:dx/dt,y:dy/dt};last={x:e.clientX,y:e.clientY};lastT=now;
+  });
+  const up=e=>{
+    ptrs.delete(e.pointerId);if(ptrs.size<2)pinch=null;if(ptrs.size===1)last=[...ptrs.values()][0];
+    if(ptrs.size)return;el.classList.remove('dragging');
+    if(e.type==='pointerup'&&down?.card&&Math.hypot(e.clientX-down.x,e.clientY-down.y)<6){const [si,ci]=down.card.split(':').map(Number);down=null;onCard?.(si,ci);return}
+    down=null;
+    if(!reduce()&&Math.hypot(vel.x,vel.y)>.2){const v={x:vel.x*16,y:vel.y*16};const glide=()=>{cam.x+=v.x;cam.y+=v.y;clamp();apply();v.x*=.9;v.y*=.9;if(Math.hypot(v.x,v.y)>.4)anim=requestAnimationFrame(glide)};anim=requestAnimationFrame(glide)}
+  };
+  el.addEventListener('pointerup',up);el.addEventListener('pointercancel',up);
+  el.addEventListener('lostpointercapture',e=>{if(ptrs.has(e.pointerId))up(e)});
+  el.addEventListener('wheel',e=>{e.preventDefault();const r=el.getBoundingClientRect();zoomAt(Math.exp(-e.deltaY*.0015),e.clientX-r.left,e.clientY-r.top)},{passive:false});
+  el.addEventListener('keydown',e=>{const mv={ArrowLeft:[60,0],ArrowRight:[-60,0],ArrowUp:[0,60],ArrowDown:[0,-60]}[e.key];if(mv){e.preventDefault();userMoved=true;cam.x+=mv[0];cam.y+=mv[1];clamp();apply()}if(e.key==='+'||e.key==='=')zoomAt(1.2);if(e.key==='-')zoomAt(1/1.2)});
+  // 畫面大小改變（含第一次放進頁面）：還沒自己移動過就保持全覽，否則只重新限制範圍。
+  new ResizeObserver(()=>{if(!vw())return;if(!userMoved)fit();else{clamp();apply()}}).observe(el);
+
+  if(tableMode){drawTable();layoutTable([])}
+  let seatSig='',cardSig='';
+  return {
+    el,fit,
+    // 鏡頭跟著某一格：把那一格移到畫面的 (vw/2, y)，放大到 s（預設約可看見半個主島）。連線大螢幕用。
+    follow(key,{y=null,s=null,ms=600}={}){
+      if(!vw()||!vh())return;
+      const c=center(key),scale=Math.min(maxScale(),Math.max(minScale(),s??vh()/700));
+      // 不受地圖範圍限制：玩家走到地圖邊緣時也能放在畫面中間。
+      userMoved=true;flyTo({x:vw()/2-c.x*scale,y:(y??vh()/2)-c.y*scale,s:scale},ms,true);
+    },
+    render({tiles,pawns=[],activeKey=null,seats=[]}){
+      const sig=JSON.stringify(tiles);
+      if(sig!==tileSig){tileSig=sig;drawStatic(tiles)}
+      if(tableMode){
+        // 座位改變（人數不同）才重算鏡頭範圍；卡片內容改變才重畫卡片。
+        const ss=seats.map(s=>s.pos).join(',');
+        if(ss!==seatSig){seatSig=ss;layoutTable(seats);cardSig='';if(vw()&&!userMoved)fit();else{clamp();apply()}}
+        const cs=JSON.stringify(seats);if(cs!==cardSig){cardSig=cs;drawCards(seats)}
+      }
+      drawPawns(pawns,activeKey);
+      if(vw()&&!world.getAttribute('transform'))fit();
+    }
+  };
+}
+
+
 
 const $=s=>document.querySelector(s),h=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>Math.round(n).toLocaleString('zh-TW'),decimal=(n,d=1)=>n===null||n===undefined?'—（資料不足）':Number(n).toFixed(d),signed=n=>`${n>=0?'+':'−'}${money(Math.abs(n))}`;
@@ -797,6 +1180,8 @@ let animation=null,animationSerial=0;
 let dismissedCardKey=null;
 // 電腦玩家：速度可調、可暫停；每一步都透過 run() 取得最新狀態並上鎖，多個頁籤也不會重複操作。
 const BOT_SPEEDS={slow:{label:'慢',ms:1500},normal:{label:'正常',ms:800},fast:{label:'快',ms:250}};
+// 翻開的卡至少停留這麼久，讓人看得清楚抽到什麼（Bot 速度設成「快」也一樣）。
+const READ_MS=2500;
 let botTimer=null,botPaused=false,botSpeed='normal',botMemo={key:null,memo:{}};
 try{const v=JSON.parse(localStorage.getItem('economy-board-bot'));if(BOT_SPEEDS[v?.speed])botSpeed=v.speed}catch{}
 // 不論走幾格，總移動時間約 2.4 秒；每格介於 150–600ms。
@@ -941,39 +1326,81 @@ function slotMarkup(values){
     return `<span class="slot-reel ${animation?.stage==='rolling'&&animation.spinning[i]?'spinning':''}" aria-label="第 ${i+1} 個轉輪：${value}"><span class="slot-strip" style="transform:translateY(-${position*100}%)">${cells}</span></span>`;
   }).join('')}</div>`;
 }
+/* ---------- 等角棋盤（和個人版共用 personal/iso.js 的桌面模式） ---------- */
+// 棋盤只建立一次，之後每次 render 更新格子、棋子、罷工幽靈與桌上的卡。
+// 中央浮出：拉霸、抽卡、選擇、聯準會快報、停工畫面；棋子走路時收起來讓出棋盤；經營改在右側的回合面板。
+let isoBoard=null,centerHtml=null;
+// 座位：4 人以下坐四個角落（2 人坐對角）；5–8 人依序加上左中、右中、上中、下中（和個人版相同）。
+const SEAT_ORDER=['bl','l','tl','t','tr','r','br','b'];
+function seatPositions(n){
+  const chosen=n<=2?['bl','tr'].slice(0,n):n<=4?['bl','tl','tr','br'].slice(0,n):['bl','tl','tr','br',...['l','r','t','b'].slice(0,n-4)];
+  return chosen.sort((a,b)=>SEAT_ORDER.indexOf(a)-SEAT_ORDER.indexOf(b));
+}
+// 玩家面前桌上的卡：企業卡、銀行借款、團體協約／AEO、作用中的個人事件。單機版大家都看得到彼此的財務，所以全部朝上。
+function tableCards(p){
+  const r=role(p.roleId),c=state.companies[p.roleId];
+  const cards=[{face:'up',tone:'job',kind:'company',id:p.roleId,icon:r.icon,name:r.name}];
+  if(c.debt>0)cards.push({face:'up',tone:'debt',kind:'loan',id:p.id,icon:'🏦',name:'銀行借款'});
+  if(p.strikeShield)cards.push({face:'up',tone:'special',kind:'event',id:'P07',icon:'🛡',name:'團體協約'});
+  if(p.moveAdjust)cards.push({face:'up',tone:'special',kind:'event',id:'P08',icon:'🛃',name:'AEO認證'});
+  for(const a of state.activeEvents)if(a.scope==='personal'&&(a.ownerId===p.id||a.partnerId===p.id||a.targetId===p.id)&&eventRemaining(a,state.round)>0&&!['P07','P08'].includes(a.eventId))cards.push({face:'up',tone:'personal',kind:'active',id:String(a.instanceId),icon:'◇',name:event(a.eventId).name});
+  return cards.slice(0,TABLE_SLOTS);
+}
+let seatList=[];
+// 罷工幽靈：沿著 ghostTrail 一格一格飄過去；畫面上的位置是 ghostShown。
+let ghostShown=null,ghostTimer=null;
+function syncGhost(){
+  const target=state.ghostPosition;
+  if(ghostShown===null||document.hidden||matchMedia('(prefers-reduced-motion: reduce)').matches){clearTimeout(ghostTimer);ghostTimer=null;ghostShown=target;return}
+  if(ghostShown===target||ghostTimer)return;
+  const trail=state.ghostTrail?.[0]===ghostShown&&state.ghostTrail.at(-1)===target&&state.ghostTrail.length>1?state.ghostTrail.slice(1):[target];
+  const step=()=>{
+    if(!state||!trail.length||state.ghostPosition!==target){ghostTimer=null;if(state){ghostShown=state.ghostPosition;renderPawns()}return}
+    ghostShown=trail.shift();document.documentElement.style.setProperty('--iso-step','340ms');renderPawns();
+    ghostTimer=setTimeout(step,360);
+  };
+  step();
+}
+function isoModel(){
+  const pawns=state.players.map(p=>({id:p.id,key:`main-${animation?.playerId===p.id?animation.position:p.position}`,color:colors[p.color],icon:role(p.roleId).icon,name:p.name,current:state.status==='playing'&&p.id===currentPlayer()?.id,moving:animation?.playerId===p.id}));
+  pawns.unshift({id:'ghost',key:`main-${ghostShown??state.ghostPosition}`,color:'#efe6fa',icon:'👻',name:`罷工幽靈（第 ${state.ghostPosition} 格）${state.ghostPinnedBy?'：被勞資談判破裂釘住':''}`,cls:'ghost'});
+  const pos=seatPositions(state.players.length);
+  seatList=state.players.map((p,i)=>({pos:pos[i],player:p,cards:tableCards(p)}));
+  return {tiles:{main:BOARD.map((t,i)=>({type:t.type,label:t.type==='sector'?sectorForTile(i):null})),highway:[],abroad:[]},
+    pawns,activeKey:animation?.stage==='moving'?`main-${animation.position}`:null,
+    seats:seatList.map(s=>({pos:s.pos,color:colors[s.player.color],cards:s.cards.map(({face,tone,icon,name})=>({face,tone,icon,name}))}))};
+}
+function onTableCard(si,ci){const s=seatList[si],c=s?.cards[ci];if(c&&c.face!=='empty')openCardView(c.kind,c.id,s.player.id)}
+function renderPawns(){if(isoBoard&&state)isoBoard.render(isoModel())}
+function adjustCenter(){
+  if(animation||state.status!=='playing'||state.phase!=='adjust')return null;
+  const p=currentPlayer(),dice=state.pendingRoll.dice,opt=d=>{const steps=Math.max(0,dice+d);return `<button type="button" data-action="move-adjust" data-value="${d}" ${dice+d<0||p.bot?'disabled':''}><b>${d>0?'+1':d<0?'−1':'±0'}</b><small>${steps} 格 · 第 ${(p.position+steps)%BOARD.length} 格</small></button>`};
+  return `<div class="center-icon">🛃</div><h3>AEO 認證：調整步數</h3><p>拉出 <strong>${state.reels.join(' + ')} = ${dice}</strong> · 罷工幽靈在第 ${state.ghostPosition} 格</p>${slotMarkup(state.reels)}${p.bot?'<p class="card-instruction">🤖 Bot 正在選擇…</p>':`<div class="adjust-row">${[-1,0,1].map(opt).join('')}</div>`}`;
+}
 function renderBoard(){
-  const pos=state.players.map(p=>({p,index:animation?.playerId===p.id?animation.position:p.position}));
-  const tiles=BOARD.map((tile,i)=>{
-    const [row,col]=boardCoords(i);
-    const occupants=pos.filter(x=>x.index===i);
-    const tokens=occupants.map(x=>`<span class="token ${animation?.playerId===x.p.id?'moving':''}" title="${h(x.p.name)}" style="background:${colors[x.p.color]}"></span>`).join('');
-    return `<div class="tile ${tile.type} ${occupants.length>4?'crowded':''} ${state.ghostPosition===i?'ghost-tile':''} ${animation?.position===i?'tile-active':''} ${animation?.visited.has(i)?'tile-visited':''}" data-tile-index="${i}" style="grid-row:${row};grid-column:${col}" title="${h(tileName(tile,i))}"><span class="tile-number">${String(i).padStart(2,'0')}</span><span class="tile-type">${h(tileName(tile,i))}</span><span class="tile-icon">${tile.type==='global'?'◎':tile.type==='personal'?'◇':tile.type==='sector'?'▦':'↗'}</span><div class="tile-tokens">${tokens}</div></div>`;
-  }).join('');
+  const wrap=$('#board');if(!wrap)return;
+  if(!isoBoard)isoBoard=createIsoBoard({table:true,onCard:onTableCard,map:MAP,title:'經濟棋局棋盤',backMark:'經濟'});
+  if(isoBoard.el.parentNode!==wrap)wrap.prepend(isoBoard.el);
+  syncGhost();
+  const p=currentPlayer();
   const legacyRoll=state.dice!==null&&state.reels?.length===3&&!animation;
   const values=animation?.displayReels||(state.reels?.length===2?state.reels:[0,0]);
   const slotDisplay=legacyRoll?`<div class="legacy-roll">舊回合點數<br><strong>${state.reels.join(' + ')} = ${state.dice}</strong></div>`:slotMarkup(values);
-  const total=animation?.stage==='rolling'?'數字跳動中…':state.phase==='adjust'&&!animation?`拉出 ${state.dice}，等待 AEO 調整`:state.dice===null?'啟動拉霸前進':state.dice===0?'原地停留':`前進 ${state.dice} 格`;
-  const notice=fedCenter(effectiveFedNotice()),card=cardCenter(),manage=manageCenter(),strike=strikeCenter();
-  const board=$('#board'),ghost=board.querySelector('.ghost-piece'),oldPosition=ghost?.dataset.position,oldRect=ghost?.getBoundingClientRect();
-  ghost?.remove();
-  board.innerHTML=tiles+`<div class="board-center ${notice?'fed-live':''} ${manage?'manage-mode':''} ${strike?'strike-mode':''}">${card||notice||manage||strike||`<div class="center-icon">⌁</div><h3>市場正在運轉</h3><p>兩輪拉霸 · 逐格前進 · 每季結算</p>${slotDisplay}<div class="slot-total">${total}</div><small>${animation?.stage==='rolling'?'兩個數字依序停下':animation?.stage==='result'?'結果已出現，稍後開始移動':state.dice===0?'本次停留原地，不抽事件卡':animation?.stage==='moving'?'棋子逐格前進':'經過起點可獲得 250 遊戲幣'}</small>`}</div>`;
-  const piece=ghost||document.createElement('span');
-  if(!ghost){piece.className='ghost-piece';piece.innerHTML='<span aria-hidden="true">👻</span>';piece.setAttribute('role','img')}
-  piece.dataset.position=String(state.ghostPosition);
-  piece.setAttribute('aria-label',`罷工幽靈位於第 ${state.ghostPosition} 格`);
-  board.appendChild(piece);
-  const tile=board.querySelector(`[data-tile-index="${state.ghostPosition}"]`),tileRect=tile.getBoundingClientRect(),boardRect=board.getBoundingClientRect();
-  piece.style.left=`${tileRect.left-boardRect.left+tileRect.width*.72}px`;
-  piece.style.top=`${tileRect.top-boardRect.top+tileRect.height*.38}px`;
-  if(oldRect?.width&&boardRect.width&&oldPosition!==piece.dataset.position&&!matchMedia('(prefers-reduced-motion: reduce)').matches){
-    const trail=state.ghostTrail?.[0]===Number(oldPosition)&&state.ghostTrail.at(-1)===state.ghostPosition?state.ghostTrail:null;
-    const frames=trail?.map((position,i)=>{
-      const r=board.querySelector(`[data-tile-index="${position}"]`).getBoundingClientRect();
-      const dx=r.left-tileRect.left+(r.width-tileRect.width)*.72,dy=r.top-tileRect.top+(r.height-tileRect.height)*.38;
-      return {transform:`translate(${dx}px,${dy}px) translate(-50%,-50%)`,offset:i/(trail.length-1)};
-    })||[{transform:`translate(${oldRect.left-piece.getBoundingClientRect().left}px,${oldRect.top-piece.getBoundingClientRect().top}px) translate(-50%,-50%)`},{transform:'translate(-50%,-50%)'}];
-    piece.animate(frames,{duration:trail?(trail.length-1)*360:850,easing:'ease-in-out'});
-  }
+  const total=animation?.stage==='rolling'?'數字跳動中…':state.dice===null?'啟動拉霸前進':state.dice===0?'原地停留':`前進 ${state.dice} 格`;
+  const notice=fedCenter(effectiveFedNotice()),card=cardCenter(),strike=strikeCenter(),adjust=adjustCenter();
+  const rollBtn=!animation&&state.status==='playing'&&state.phase==='roll'&&!p.bot?`<button class="card-continue" type="button" data-action="roll">啟動拉霸　▦</button>`:'';
+  const center=card||adjust||strike||(notice?notice.replace('<small>新一季已開始 · 可以啟動拉霸</small>',`${rollBtn||'<small>新一季已開始</small>'}`):null);
+  let box=wrap.querySelector('.board-center');if(!box){box=document.createElement('div');wrap.appendChild(box)}
+  // 中央浮出：有卡片／選擇／快報／停工畫面時顯示；拉霸只在擲之前與轉動時顯示，棋子走路時收起來讓出棋盤。
+  const rolling=animation&&animation.stage!=='moving';
+  const show=!!center||rolling||(!animation&&state.status==='playing'&&state.phase==='roll');
+  box.className=`board-center ${center&&center.includes('fed-broadcast')?'fed-live':''} ${strike?'strike-mode':''}`;
+  box.hidden=!show;
+  if(!show){box.innerHTML='';centerHtml=null;renderPawns();return}
+  const html=center||`<div class="center-icon">⌁</div><h3>${h(p.name)} 的回合</h3><p>兩輪拉霸 · 逐格前進 · 每季結算</p>${slotDisplay}<div class="slot-total">${total}</div>${rollBtn}<small>${animation?.stage==='rolling'?'兩個數字依序停下':animation?.stage==='result'?'結果已出現，稍後開始移動':p.moveAdjust?`AEO 認證：停定後可調整 ±1 格（剩 ${p.moveAdjust} 次）`:'經過起點可獲得 250 遊戲幣；停在罷工幽靈那一格會停工'}</small>`;
+  // 內容沒變就不重畫，翻牌與快報動畫不會因為其他頁籤同步或 Bot 操作而重播。
+  if(html!==centerHtml){box.innerHTML=html;centerHtml=html}
+  renderPawns();
 }
 function actionRow(id,buttons,min=1){return `<div class="action-row"><input id="${id}" type="number" min="${min}" step="1" value="${id==='staff-count'?10:100}" aria-label="${id==='staff-count'?'人數':'金額'}">${buttons.map(([label,action])=>`<button type="button" data-action="${action}">${label}</button>`).join('')}</div>`}
 function staffPreviewHtml(roleId,n){
@@ -1007,7 +1434,7 @@ function renderTurn(){
   }
   if(state.phase==='adjust'){
     const dice=state.pendingRoll.dice,opt=d=>{const steps=Math.max(0,dice+d);return `<button type="button" data-action="move-adjust" data-value="${d}" ${dice+d<0?'disabled':''}><b>${d>0?'+1':d<0?'−1':'±0'}</b><small>${steps} 格 · 第 ${(p.position+steps)%BOARD.length} 格</small></button>`};
-    $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span></span><span></span></div><p class="turn-meta">拉出 <strong>${state.reels.join(' + ')} = ${dice}</strong>。AEO 認證生效（剩 ${p.moveAdjust} 次），請選擇實際前進格數。罷工幽靈在第 ${state.ghostPosition} 格。</p><div class="adjust-row">${[-1,0,1].map(opt).join('')}</div>`;
+    $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span></span><span></span></div><p class="turn-meta">拉出 <strong>${state.reels.join(' + ')} = ${dice}</strong>。AEO 認證生效（剩 ${p.moveAdjust} 次），請在棋盤中央選擇實際前進格數。罷工幽靈在第 ${state.ghostPosition} 格。</p><div class="adjust-row">${[-1,0,1].map(opt).join('')}</div>`;
     return;
   }
   if(state.phase==='choice'){
@@ -1016,13 +1443,13 @@ function renderTurn(){
   }
   if(state.phase==='draw'||currentCard()){
     const waiting=state.phase==='draw';
-    $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span class="done"></span><span></span></div><p class="turn-meta">拉出 <strong>${rollLabel()}</strong>，停在「${h(tileName(BOARD[p.position],p.position))}」。${waiting?'請點棋盤中央流動的卡片，親手抽出事件。':'事件已翻開。看完卡片後，按「繼續經營」。'}</p>`;
+    $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span class="done"></span><span></span></div><p class="turn-meta">拉出 <strong>${rollLabel()}</strong>，停在「${h(tileName(BOARD[p.position],p.position))}」。${waiting?'請點棋盤中央流動的卡片，親手抽出事件。':'事件已翻開。看完卡片後，按「繼續經營」。'}</p>${waiting?'':turnCardChips()}`;
     return;
   }
   if(!done){$('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span></span><span></span></div><p class="turn-meta">輪到你啟動拉霸。兩個轉輪各顯示 0–6，相加就是前進格數。${p.moveAdjust?`AEO 認證：停定後可調整 ±1 格（剩 ${p.moveAdjust} 次）。`:''}</p><button class="primary" data-action="roll">啟動拉霸　▦</button>`;return}
   const c=state.companies[p.roleId],room=layoffRoom(state,p.roleId),pool=availableLabor(state);
   const staffBlock=`<div class="action-block"><h4>員工調整 · 目前 ${c.headcount} 人（基準 ${r.baseHeadcount}，峰值 ${r.baseHeadcount*2}）</h4><div class="staff-meta"><span>士氣 <b class="${c.morale<STAFF.attritionMorale?'negative':''}">${c.morale}</b></span><span>本季可裁 <b>${room}</b></span><span>市場可聘 <b>${pool}</b></span><span>資遣費 <b>${severancePerHead(p.roleId).toFixed(2)}</b>／人</span></div><p>人數越接近 2 倍基準，新員工帶來的產值越少，超過後反而下降。單季最多裁季初人數的 1/3；兩季累計裁員超過 20% 會打擊士氣。</p>${actionRow('staff-count',[['聘僱','hire'],['裁員','layoff']])}<div id="staff-preview" class="staff-preview">${staffPreviewHtml(p.roleId,10)}</div></div>`;
-  $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span class="done"></span><span></span></div><p class="turn-meta">拉出 <strong>${state.reels?rollLabel():'舊回合'}</strong>，停在「${h(tileName(BOARD[p.position],p.position))}」。${state.dice===0?'本次原地停留，不抽事件卡。':'完成經營後交給下一位玩家。'}</p>${staffBlock}<div class="action-block"><h4>銀行借貸 · 未償 ${money(c.debt)}</h4><p>借款增加現金與負債，不計入收入。銀行流動資產 ${money(state.bank.liquidAssets)}。</p>${actionRow('loan-amount',[['借款','loan'],['還款','repay']])}</div>${p.roleId==='bank'?`<div class="action-block"><h4>銀行壞帳</h4><p>目前不良放款 ${money(state.bank.nonperformingLoans)}。</p>${actionRow('bad-amount',[['認列','mark-bad'],['收回','recover-bad']])}</div>`:''}<button class="secondary" style="margin-top:18px" data-action="end-turn">${state.turnIndex===state.players.length-1?'結算本季 →':'交給下一位 →'}</button>`;
+  $('#turn-content').innerHTML=`${head}<div class="turn-steps"><span class="done"></span><span class="done"></span><span></span></div><p class="turn-meta">拉出 <strong>${state.reels?rollLabel():'舊回合'}</strong>，停在「${h(tileName(BOARD[p.position],p.position))}」。${state.dice===0?'本次原地停留，不抽事件卡。':'完成經營後交給下一位玩家。'}</p>${turnCardChips()}${staffBlock}<div class="action-block"><h4>銀行借貸 · 未償 ${money(c.debt)}</h4><p>借款增加現金與負債，不計入收入。銀行流動資產 ${money(state.bank.liquidAssets)}。</p>${actionRow('loan-amount',[['借款','loan'],['還款','repay']])}</div>${p.roleId==='bank'?`<div class="action-block"><h4>銀行壞帳</h4><p>目前不良放款 ${money(state.bank.nonperformingLoans)}。</p>${actionRow('bad-amount',[['認列','mark-bad'],['收回','recover-bad']])}</div>`:''}<button class="secondary" style="margin-top:18px" data-action="end-turn">${state.turnIndex===state.players.length-1?'結算本季 →':'交給下一位 →'}</button>`;
 }
 function botPhaseText(){if(animation)return '移動中';return {roll:'準備拉霸',adjust:'調整步數',draw:'準備抽卡',choice:'考慮中',manage:'經營中',strike:'停工中'}[state.phase]||'思考中'}
 function botControls(){return `<div class="bot-controls"><button type="button" data-action="bot-pause" class="${botPaused?'on':''}">${botPaused?'▶ 繼續':'⏸ 暫停'} Bot</button><div class="bot-speed" role="group" aria-label="Bot 速度">${Object.entries(BOT_SPEEDS).map(([k,v])=>`<button type="button" data-action="bot-speed" data-value="${k}" class="${botSpeed===k?'on':''}">${v.label}</button>`).join('')}</div></div>`}
@@ -1053,16 +1480,115 @@ function playerCard(p,extra=''){
   const turnState=(state.status==='playing'&&playerIndex===state.turnIndex?'current':'')+(extra?` ${extra}`:'');
   return `<article class="player-card ${turnState}" style="--player-color:${colors[p.color]}"><div class="player-card-head"><div class="player-identity"><span class="role-icon">${r.icon}</span><div><h3>${h(p.name)}</h3><small>${h(r.name)} · ${h(r.sector)}</small></div></div><span class="position-label">第 ${p.position} 格</span></div><div class="wealth-line"><span>目前淨資產</span><strong>${signed(pos.netWorth)}</strong></div>${playerBadges(p)}<div class="finance-grid"><div class="finance-stat positive"><span>本季收入</span><strong>${signed(f.revenue+f.otherIncome)}</strong></div><div class="finance-stat negative"><span>本季成本</span><strong>${signed(f.costs)}</strong></div><div class="finance-stat ${f.netProfit>=0?'positive':'negative'}"><span>預估淨利</span><strong>${signed(f.netProfit)}</strong></div><div class="finance-stat"><span>現金</span><strong>${money(c.cash)}</strong></div><div class="finance-stat"><span>投資資產</span><strong>${money(pos.assetValue)}</strong></div><div class="finance-stat"><span>借款／員工</span><strong>${money(c.debt)} / ${c.headcount}</strong></div></div><div class="event-impact"><div class="event-impact-head"><span>作用中的事件與影響</span><span>${events.length} 張</span></div>${events.length?events.map(a=>`<div class="effect-entry"><i class="dot scope-dot ${a.scope}"></i><span><b>${h(event(a.eventId).name)}</b> · 剩 ${eventRemaining(a,state.round)} 季<br><em>${h(effectTextForActive(a,p.roleId))}</em></span></div>`).join(''):'<span class="no-events">目前沒有適用的事件</span>'}</div><details class="finance-details"><summary>查看十項收支與事件後數值</summary><table class="flow-table"><tbody>${METRICS.map(m=>`<tr><td>${METRIC_LABELS[m]}${m==='revenue'&&f.transfer?`（含客戶轉單 ${signed(f.transfer)}）`:''}</td><td>${signed(f.flows[m])}</td></tr>`).join('')}${f.payout?`<tr><td>新股東分配（25%）</td><td>${signed(-f.payout)}</td></tr>`:''}</tbody></table></details></article>`;
 }
+// 座位頭像：四個角落（5–8 人再加四邊中間）。點頭像在旁邊彈出完整的玩家卡；目前玩家的完整卡片也放在右側回合面板。
 function renderPlayers(){
-  const cur=state.status==='playing'?state.players[state.turnIndex]:null;
-  if(openPlayerId&&(!state.players.some(p=>p.id===openPlayerId)||openPlayerId===cur?.id))openPlayerId=null;
+  const cur=state.status==='playing'?currentPlayer():null;
+  if(openPlayerId&&!state.players.some(p=>p.id===openPlayerId))openPlayerId=null;
   $('#current-player').innerHTML=cur?playerCard(cur):'';
-  const chips=state.players.map(p=>{
-    const r=role(p.roleId),wealth=companyPosition(state,p.roleId).netWorth,prog=Math.max(0,Math.min(100,Math.round(wealth/state.targetWealth*100))),isCur=p.id===cur?.id,isOpen=p.id===openPlayerId,win=state.winnerIds?.includes(p.id);
-    return `<button type="button" class="player-chip ${isCur?'current':''} ${isOpen?'open':''}" data-player-chip="${p.id}" style="--player-color:${colors[p.color]};--prog:${prog}" aria-pressed="${isOpen}" ${isCur?'disabled':''} title="${isCur?'目前玩家，細節在右側':'點一下查看細節'}"><span class="chip-avatar"><span>${r.icon}</span></span><span class="chip-text"><b>${h(p.name)}${win?' 🏆':''}</b><small>${h(r.name)} · 淨資產 ${money(wealth)}</small><i class="chip-track"><i style="width:${prog}%"></i></i></span>${isCur?'<span class="chip-now">輪到</span>':''}</button>`;
-  }).join('');
-  const open=state.players.find(p=>p.id===openPlayerId);
-  $('#player-cards').innerHTML=`<div class="player-strip" role="group" aria-label="其他玩家">${chips}</div>${open?`<div class="player-detail">${playerCard(open,'detail')}</div>`:''}`;
+  const pos=seatPositions(state.players.length),slots={t:'',b:''};let corner='';
+  state.players.forEach((p,i)=>{
+    const r=role(p.roleId),wealth=companyPosition(state,p.roleId).netWorth,prog=Math.max(0,Math.min(100,Math.round(wealth/state.targetWealth*100))),isCur=p.id===cur?.id,win=state.winnerIds?.includes(p.id);
+    const html=`<button type="button" class="tg-seat pos-${pos[i]} ${isCur?'current':''} ${p.id===openPlayerId?'open':''}" data-seat-player="${p.id}" style="--player-color:${colors[p.color]};--prog:${prog}" aria-expanded="${p.id===openPlayerId}" title="點一下查看 ${h(p.name)} 的資料"><span class="tg-ring"><span class="tg-face">${r.icon}</span>${isCur?'<span class="tg-now">輪到</span>':''}</span><span class="tg-meta"><b>${h(p.name)}${win?' 🏆':''}</b><small>${h(r.name)}${p.bot?' · 🤖':''}</small><strong>${signed(wealth)}</strong><i class="tg-bar"><i style="width:${prog}%"></i></i></span></button>`;
+    if(pos[i]==='t'||pos[i]==='b')slots[pos[i]]=html;else corner+=html;
+  });
+  $('#seats').innerHTML=corner;$('#seat-slot-t').innerHTML=slots.t;$('#seat-slot-b').innerHTML=slots.b;
+  const open=state.players.find(p=>p.id===openPlayerId),panel=$('#panel-player');
+  if(open){panel.innerHTML=playerCard(open,'detail');if(openPanel!=='player')openPanel='player';placePanel(panel,document.querySelector(`[data-seat-player="${open.id}"]`))}
+  else if(openPanel==='player'){openPanel=null}
+  syncPanels();
+}
+/* ---------- 浮動面板（市場快照、選單、玩家資料）：一次只開一個 ---------- */
+let openPanel=null;
+const PANEL_ANCHOR={econ:'#econ-pill',menu:'[data-panel="menu"]'};
+function placePanel(panel,anchor){
+  if(!anchor)return;
+  panel.hidden=false;
+  const r=anchor.getBoundingClientRect(),pw=panel.offsetWidth,ph=panel.offsetHeight,W=innerWidth,H=innerHeight;
+  let x=r.left+r.width/2-pw/2,y=r.bottom+10;
+  if(y+ph>H-12)y=r.top-ph-10;
+  if(y<12){y=Math.max(12,Math.min(H-ph-12,r.top+r.height/2-ph/2));x=r.left<W/2?r.right+10:r.left-pw-10}
+  panel.style.left=`${Math.max(12,Math.min(W-pw-12,x))}px`;panel.style.top=`${Math.max(12,Math.min(H-ph-12,y))}px`;
+}
+function syncPanels(){
+  for(const k of ['econ','menu','player']){const el=$(`#panel-${k}`);if(openPanel!==k)el.hidden=true}
+  document.querySelectorAll('[data-panel]').forEach(b=>b.setAttribute('aria-expanded',String(b.dataset.panel===openPanel)));
+  if(openPanel&&openPanel!=='player')placePanel($(`#panel-${openPanel}`),document.querySelector(PANEL_ANCHOR[openPanel]));
+}
+function togglePanel(name){openPlayerId=null;openPanel=openPanel===name?null:name;renderPlayers()}
+function toggleSeat(id){if(openPlayerId===id){openPlayerId=null;openPanel=null}else{openPlayerId=id;openPanel='player'}renderPlayers()}
+function closePanels(){if(!openPanel&&!openPlayerId)return;openPanel=null;openPlayerId=null;renderPlayers()}
+/* ---------- 上方膠囊：季數＋景氣＋利率 ---------- */
+function regimeOf(){const g=state.economicHistory.at(-1)?.growthPct;return g==null?'normal':g<=-2?'recession':g>=4?'boom':'normal'}
+function renderEconPill(){
+  const regime=regimeOf(),label={normal:'景氣平穩',recession:'景氣衰退',boom:'景氣過熱'}[regime];
+  $('#econ-pill').innerHTML=`<b>第 ${state.round}／${state.maxRounds} 季</b><small>政策利率 ${decimal(state.fedRatePercent,2)}%</small><span class="tg-econ ${regime}">${regime==='recession'?'📉':regime==='boom'?'📈':'📊'} ${label}</span>`;
+}
+/* ---------- 下方回合列＋右側回合面板 ---------- */
+// 回合面板放在右側抽屜：輪到真人經營或對局結束時自動打開，其他時候收起來。
+let drawerOpen=false,drawerKey=null;
+function drawerAuto(){
+  const p=currentPlayer(),key=state.status!=='playing'?`end:${state.sync?.gameId}`:`${state.sync?.gameId}:${state.round}:${state.turnIndex}:${state.phase==='manage'&&!p?.bot&&!animation&&!currentCard()?'manage':'other'}`;
+  if(key===drawerKey)return;
+  drawerKey=key;drawerOpen=state.status!=='playing'||key.endsWith(':manage');
+}
+const PHASE_LABEL={roll:'啟動拉霸',adjust:'AEO 調整步數',draw:'抽事件卡',choice:'做出決定',manage:'經營時間',strike:'停工中'};
+function lastTurn(){return state.turnIndex===state.players.length-1}
+function renderDock(){
+  drawerAuto();
+  const dock=$('#dock'),p=currentPlayer();
+  $('#turn-drawer').classList.toggle('open',drawerOpen);
+  const toggle=`<button type="button" class="tg-btn" data-action="toggle-drawer" aria-expanded="${drawerOpen}">${drawerOpen?'收起面板 ▸':'回合面板 ◂'}</button>`;
+  if(state.status!=='playing'){
+    const winners=state.players.filter(x=>state.winnerIds.includes(x.id)).map(x=>x.name).join('、')||'無';
+    dock.innerHTML=`<span class="tg-dock-who"><b>🏁 對局結束</b><small>勝出：${h(winners)}</small></span>${toggle}<button type="button" class="tg-btn primary" data-action="new-game">再玩一局</button>`;return;
+  }
+  // 拉霸還在轉的時候不要先把結果寫出來。
+  const last=animation&&animation.stage!=='moving'?'▦ 拉霸轉動中…':state.log[0]||'';
+  const phase=animation?(animation.stage==='moving'?'前進中':'拉霸轉動中'):PHASE_LABEL[state.phase]||'';
+  let main='';
+  if(p.bot)main=botControls();
+  else if(animation)main='';
+  else if(currentCard())main=`<button type="button" class="tg-btn primary" data-action="dismiss-card">繼續經營 →</button>`;
+  else if(state.phase==='roll')main=`<button type="button" class="tg-btn primary" data-action="roll">啟動拉霸 ▦</button>`;
+  else if(state.phase==='manage'||state.phase==='strike')main=`<button type="button" class="tg-btn primary" data-action="end-turn">${lastTurn()?'結算本季 →':'交給下一位 →'}</button>`;
+  dock.innerHTML=`<span class="tg-dot" style="background:${colors[p.color]}"></span><span class="tg-dock-who"><b>${h(p.name)} · ${h(phase)}${p.bot?' 🤖':''}</b><small title="${h(last)}">${h(last)}</small></span>${toggle}${main}`;
+}
+// 本回合抽到的事件卡：放在回合面板，點一下可以再看一次。
+function turnCardChips(){
+  const a=state.lastDraw;if(!a)return '';
+  const e=event(a.eventId);
+  return `<div class="held-cards turn-cards"><span class="held-label">本回合抽到</span><button type="button" class="card-chip t-${a.scope==='global'?'loss':a.scope==='sector'?'fortune':'market'}" data-action="view-card" data-kind="active" data-id="${a.instanceId}">${h(e.name)}</button></div>`;
+}
+/* ---------- 卡牌檢視 ---------- */
+function cardViewMarkup(kind,id,playerId){
+  const row=(a,b)=>`<div><dt>${a}</dt><dd>${b}</dd></div>`;
+  if(kind==='company'){
+    const r=role(id),p=state.players.find(x=>x.roleId===id),c=state.companies[id],pos=companyPosition(state,id);
+    return {type:'job',label:`企業卡 · ${r.sector}`,icon:r.icon,name:r.name,desc:h(roleStories[id]),facts:(p?row('經營者',h(p.name)):'')+row('淨資產',signed(pos.netWorth))+row('現金',money(c.cash))+row('員工',`${c.headcount} 人（基準 ${r.baseHeadcount}）`)+row('士氣',String(c.morale))+row('景氣連動',h(MACRO_LABELS[id]))};
+  }
+  if(kind==='loan'){
+    const p=state.players.find(x=>x.id===id||x.id===playerId);if(!p)return null;const c=state.companies[p.roleId];
+    return {type:'debt',label:'銀行借款',icon:'🏦',name:`${p.name} 的借款`,desc:'借款增加現金與負債，不計入收入；淨資產＝現金＋投資資產－借款。可以在經營時間還款。',facts:row('未償借款',money(c.debt))+row('目前現金',money(c.cash))};
+  }
+  const active=kind==='active'?state.activeEvents.find(a=>String(a.instanceId)===String(id))||(String(state.lastDraw?.instanceId)===String(id)?state.lastDraw:null):null;
+  const e=event(active?active.eventId:id);if(!e)return null;
+  const scope=active?.scope||(GLOBAL_EVENTS.includes(e)?'global':SECTOR_EVENTS.includes(e)?'sector':'personal');
+  const target=scope==='global'?'所有適用企業':scope==='sector'?`${active?.sector||e.sector}所有企業`:'只影響抽卡玩家';
+  return {type:scope,label:`${scopes[scope]} · ${e.id}`,icon:'✦',name:e.name,desc:`${e.desc?h(e.desc):''}<span class="revealed-effects">${effectChips(e)}</span>`,facts:row('影響',h(target))+row('持續',`${e.duration} 季`)+(active?row('剩餘',`${eventRemaining(active,state.round)} 季`):'')};
+}
+function openCardView(kind,id,playerId){
+  const v=cardViewMarkup(kind,id,playerId);if(!v)return;
+  const el=$('#card-viewer');
+  el.innerHTML=`<div class="viewer-card scope-${v.type}" role="dialog" aria-modal="true" aria-label="${h(v.name)}"><p class="card-hint">${h(v.label)}</p><span class="revealed-symbol big">${v.icon}</span><h3>${h(v.name)}</h3><p class="revealed-desc">${v.desc}</p>${v.facts?`<dl class="viewer-facts">${v.facts}</dl>`:''}<button type="button" class="card-continue" data-action="close-viewer">關閉</button></div>`;
+  el.hidden=false;el.querySelector('[data-action="close-viewer"]').focus();
+}
+function closeCardView(){const el=$('#card-viewer');el.hidden=true;el.innerHTML=''}
+// 遊戲中：全螢幕桌面。上方工具列收起來，整組按鈕（含聲音、存檔）搬進 ☰ 選單；離開遊戲畫面再搬回去。
+function setTableMode(on){
+  document.body.classList.toggle('table-mode',on);
+  const actions=document.querySelector('.top-actions'),home=on?$('#menu-actions'):document.querySelector('.topbar');
+  if(actions&&actions.parentNode!==home)home.appendChild(actions);
+  if(!on){openPanel=null;openPlayerId=null}
 }
 function renderMini(){const s=makeSnapshot(state);const fields=[['預估通膨',`${decimal(s.inflationPct,2)}%`],['預估成長',s.growthPct===null?'資料不足':`${decimal(s.growthPct,1)}%`],['失業率',`${decimal(s.unemploymentPct,1)}%`],['政策利率',`${decimal(s.fedRatePct,2)}%`]];$('#mini-economy').innerHTML=fields.map(([label,value])=>`<div class="mini-stat"><span>${label}</span><strong>${value}</strong></div>`).join('')}
 function renderGoals(){
@@ -1113,6 +1639,7 @@ function chart(data,key,title,color){if(!data.length)return `<div class="empty-s
 function renderHistory(){const data=state.economicHistory;$('#history-body').innerHTML=`<div class="history-layout"><div>${chart(data,'revenueTotal','全市場營收', '#0e9186')}${chart(data,'stockIndex','股市指數', '#597bae')}</div><div><div class="history-chart"><h3>各季數據</h3>${data.length?`<div style="overflow:auto"><table class="history-table"><thead><tr><th>季數</th><th>通膨</th><th>成長</th><th>失業</th><th>利率</th></tr></thead><tbody>${data.slice().reverse().map(s=>`<tr><td>${s.round}</td><td>${decimal(s.inflationPct,1)}%</td><td>${s.growthPct===null?'—':decimal(s.growthPct,1)+'%'}</td><td>${decimal(s.unemploymentPct,1)}%</td><td>${decimal(s.fedRatePct,2)}%</td></tr>`).join('')}</tbody></table></div>`:'<p class="muted">尚無已結算季數。</p>'}</div><div class="history-chart"><h3>遊戲動態</h3><div class="log-list">${state.log.length?state.log.slice(0,60).map(x=>`<div class="log-item">${h(x)}</div>`).join(''):'<div class="log-item">等待玩家啟動拉霸。</div>'}</div></div></div></div>`}
 function render(){
   const onHome=page==='home';
+  if(onHome||!state)setTableMode(false);
   $('#round-badge').hidden=onHome||!state;
   $('#home').hidden=!onHome;
   $('#home-btn').classList.toggle('active',onHome);
@@ -1123,10 +1650,11 @@ function render(){
     return;
   }
   if(!state){$('#setup').hidden=false;$('#game').hidden=true;renderSetup();soundWatch();return}
-  $('#setup').hidden=true;$('#game').hidden=false;
+  $('#setup').hidden=true;$('#game').hidden=false;setTableMode(true);
   $('#round-number').textContent=String(state.round).padStart(2,'0');$('#round-limit').textContent=`／${state.maxRounds} 季`;
-  document.querySelectorAll('.tabs button').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));document.querySelectorAll('.tab-page').forEach(p=>p.classList.toggle('active',p.id===`tab-${tab}`));
-  renderBoard();renderTurn();renderMini();renderGoals();renderPlayers();renderEvents();renderDashboard();renderFed();renderHistory();
+  // 事件、儀表板、聯準會、歷史紀錄：從選單打開，蓋在棋盤上面。
+  document.querySelectorAll('#game .tab-page').forEach(p=>p.classList.toggle('active',p.id===`tab-${tab}`));
+  renderBoard();renderTurn();renderDock();renderEconPill();renderMini();renderGoals();renderPlayers();renderEvents();renderDashboard();renderFed();renderHistory();
   scheduleBot();soundWatch();
 }
 /* ---------- 聲音（與連線版共用 online/sound.js） ---------- */
@@ -1154,23 +1682,12 @@ function soundWatch(){
 function showCard(active){if(!active)return;const e=event(active.eventId);$('#modal-kicker').textContent=`${scopes[active.scope]} · ${e.id}`;$('#modal-title').textContent=e.name;$('#modal-target').textContent=`作用 ${e.duration} 季；${active.scope==='global'?'所有適用企業同時受影響':active.scope==='sector'?`${active.sector}所有企業受影響`:'只影響抽卡玩家'}`;$('#modal-effects').innerHTML=(e.desc?`<p>${h(e.desc)}</p>`:'')+effectChips(e);$('#card-modal').hidden=false}
 function closeCard(){$('#card-modal').hidden=true}
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+// 棋子一格一格走：等角棋盤的棋子用 CSS transition 平滑移到下一格。
 function moveTokenStep(position){
   animation?.visited.add(position);sfx('step',animation?.visited.size||1);
-  const token=$('#board .token.moving'),destination=$(`#board [data-tile-index="${position}"] .tile-tokens`);
-  if(!token||!destination||tab!=='business'||page!=='game')return;
-  const from=token.getBoundingClientRect();
-  $('#board .tile-active')?.classList.remove('tile-active');
-  destination.closest('.tile').classList.add('tile-active','tile-visited');
-  destination.appendChild(token);
-  const to=token.getBoundingClientRect();
-  token.style.transition='none';
-  token.style.transform=`translate(${from.left-to.left}px, ${from.top-to.top}px)`;
-  token.getBoundingClientRect();
-  requestAnimationFrame(()=>{
-    if(!token.isConnected)return;
-    token.style.transition=`transform ${Math.max(60,(animation?.stepMs??400)-60)}ms linear`;
-    token.style.transform='translate(0,0)';
-  });
+  if(tab!=='business'||page!=='game')return;
+  document.documentElement.style.setProperty('--iso-step',`${Math.max(60,(animation?.stepMs??400)-60)}ms`);
+  renderPawns();
 }
 function routeTo(from,dice,end){const full=movementPath(from,Math.min(dice,BOARD.length)),i=full.indexOf(end);return i>=0?full.slice(0,i+1):full}
 function beginRollAnimation({playerId,from,dice,reels,path,reelsOnly=false,skipReels=false}){
@@ -1181,7 +1698,7 @@ function beginRollAnimation({playerId,from,dice,reels,path,reelsOnly=false,skipR
   const finalReels=Array.isArray(reels)&&reels.length===2?reels:[0,0];
   const route=reelsOnly?[]:path||routeTo(from,dice,state.players[state.turnIndex].position);
   animation={playerId,position:from,dice,reels:finalReels,path:route,stepMs:stepMsFor(route.length),displayReels:skipReels?[...finalReels]:[0,0],reelPositions:skipReels?[...finalReels]:[0,0],spinning:skipReels?[false,false]:[true,true],visited:new Set(),stage:skipReels?'moving':'rolling'};
-  renderBoard();renderTurn();
+  renderBoard();renderTurn();renderDock();
   void (async()=>{
     if(skipReels)return moveAlong(serial);
     const stopTicks=[8,14];sfx('spin');
@@ -1206,11 +1723,11 @@ function beginRollAnimation({playerId,from,dice,reels,path,reelsOnly=false,skipR
     }
     if(serial!==animationSerial)return;
     animation.displayReels=[...finalReels];animation.spinning=[false,false];
-    animation.stage='result';renderBoard();renderTurn();
+    animation.stage='result';renderBoard();renderTurn();renderDock();
     await pause(600);
     if(serial!==animationSerial)return;
-    if(reelsOnly){animation=null;renderBoard();renderTurn();return}
-    animation.stage='moving';renderBoard();renderTurn();
+    if(reelsOnly){animation=null;renderBoard();renderTurn();renderDock();return}
+    animation.stage='moving';renderBoard();renderTurn();renderDock();
     await moveAlong(serial);
   })();
 }
@@ -1221,7 +1738,7 @@ async function moveAlong(serial){
     await pause(animation.stepMs);
   }
   if(serial!==animationSerial)return;
-  animation=null;renderBoard();renderTurn();scheduleBot();
+  animation=null;renderBoard();renderTurn();renderDock();scheduleBot();
 }
 
 /* ---------- Bot 自動操作 ---------- */
@@ -1230,7 +1747,7 @@ function scheduleBot(){
   if(!state||state.status!=='playing'||page!=='game'||botPaused||animation||document.hidden)return;
   const p=currentPlayer();if(!p?.bot)return;
   const reading=currentCard()||state.phase==='choice'||effectiveFedNotice();
-  botTimer=setTimeout(botTick,BOT_SPEEDS[botSpeed].ms*(reading?1.8:1));
+  botTimer=setTimeout(botTick,reading?Math.max(READ_MS,BOT_SPEEDS[botSpeed].ms*1.8):BOT_SPEEDS[botSpeed].ms);
 }
 async function botTick(){
   botTimer=null;
@@ -1286,12 +1803,21 @@ $('#setup-players').addEventListener('input',e=>{if(e.target.dataset.setupName!=
 $('#setup-players').addEventListener('change',e=>{if(e.target.dataset.setupRole!==undefined)setupPlayers[Number(e.target.dataset.setupRole)].roleId=e.target.value;if(e.target.dataset.setupControl!==undefined)setupPlayers[Number(e.target.dataset.setupControl)].control=e.target.value});
 $('#setup-players').addEventListener('click',e=>{const i=e.target.dataset.removePlayer;if(i!==undefined&&setupPlayers.length>2){setupPlayers.splice(Number(i),1);renderSetup()}});
 $('#start-btn').addEventListener('click',async()=>{try{await withGameLock(()=>{const saved=readStored();if(saved){adoptShared(saved);notify('已加入另一個頁籤的對局。');return}const next=createGame({players:setupPlayers.map(p=>({name:p.name,roleId:p.roleId,bot:p.control&&p.control!=='human'?makeBot(p.control):null})),targetWealth:$('#target-input').value,maxRounds:$('#rounds-input').value});prepareNewSession(next);state=next;page='game';$('#setup-error').textContent='';tab='business';snapshotSelection='preview';rememberView();save();render()})}catch(e){$('#setup-error').textContent=e.message}});
-$('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;rememberView();render();window.scrollTo({top:0,behavior:'smooth'})});
+// 全螢幕桌面：覆蓋頁、浮動面板、座位頭像；點面板以外的地方就把面板收起來。
+$('#game').addEventListener('click',e=>{
+  if(!state)return;
+  const tb=e.target.closest('[data-tab]');if(tb){tab=tb.dataset.tab;openPanel=null;openPlayerId=null;rememberView();render();return}
+  const pb=e.target.closest('[data-panel]');if(pb){togglePanel(pb.dataset.panel);return}
+  const seat=e.target.closest('[data-seat-player]');if(seat){toggleSeat(seat.dataset.seatPlayer);return}
+  if(openPanel&&!e.target.closest('.tg-panel'))closePanels();
+});
 $('#snapshot-select').addEventListener('change',e=>{snapshotSelection=e.target.value;rememberView();renderDashboard()});
 $('#game').addEventListener('click',e=>{
   const a=e.target.closest('[data-action]');if(!a||!state)return;
   const action=a.dataset.action,p=currentPlayer();
   if(action==='new-game'){void resetGame();return}
+  if(action==='toggle-drawer'){drawerOpen=!drawerOpen;renderDock();return}
+  if(action==='view-card'){openCardView(a.dataset.kind,a.dataset.id,a.dataset.player);return}
   if(action==='bot-pause'){botPaused=!botPaused;render();return}
   if(action==='bot-speed'){botSpeed=a.dataset.value;try{localStorage.setItem('economy-board-bot',JSON.stringify({speed:botSpeed}))}catch{}render();return}
   if(p?.bot)return;
@@ -1300,7 +1826,7 @@ $('#game').addEventListener('click',e=>{
   if(action==='draw-card'){void run(()=>drawEvent(state));return}
   if(action==='move-adjust'){void confirmWithAnimation(Number(a.dataset.value));return}
   if(action==='choose'){void run(()=>resolveChoice(state,p.id,a.dataset.value));return}
-  if(action==='dismiss-card'){dismissedCardKey=currentCard()?.key||null;renderBoard();renderTurn();return}
+  if(action==='dismiss-card'){dismissedCardKey=currentCard()?.key||null;renderBoard();renderTurn();renderDock();renderPlayers();scheduleBot();return}
   if(state.phase==='draw'||currentCard())return;
   if(action==='end-turn'){run(()=>{const result=endTurn(state);if(result){snapshotSelection='latest';rememberView();notify(result.finished?'對局結束，請查看勝負結果。':`第 ${result.snapshot.round} 季已結算。`)}});return}
   const numberId=['hire','layoff'].includes(action)?'#staff-count':['loan','repay'].includes(action)?'#loan-amount':'#bad-amount';
@@ -1309,8 +1835,18 @@ $('#game').addEventListener('click',e=>{
 });
 $('#game').addEventListener('input',e=>{if(e.target.id==='staff-count')renderStaffPreview()});
 document.querySelectorAll('[data-close-modal]').forEach(x=>x.addEventListener('click',closeCard));
-$('#player-cards').addEventListener('click',e=>{const b=e.target.closest('[data-player-chip]');if(!b||b.disabled)return;openPlayerId=openPlayerId===b.dataset.playerChip?null:b.dataset.playerChip;renderPlayers()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')closeCard()});
+$('#card-viewer').addEventListener('click',e=>{if(e.target.id==='card-viewer'||e.target.closest('[data-action="close-viewer"]'))closeCardView()});
+// Esc：依序關掉卡牌檢視、浮動面板、覆蓋頁、回合面板。
+document.addEventListener('keydown',e=>{
+  if(e.key!=='Escape')return;
+  if(!$('#card-modal').hidden){closeCard();return}
+  if(!$('#card-viewer').hidden){closeCardView();return}
+  if(!state||page!=='game')return;
+  if(openPanel||openPlayerId){closePanels();return}
+  if(tab!=='business'){tab='business';rememberView();render();return}
+  if(drawerOpen){drawerOpen=false;renderDock()}
+});
+addEventListener('resize',()=>{if(openPanel&&state&&page==='game')renderPlayers()});
 let resetArmedUntil=0;
 async function resetGame(){
   // 不使用 confirm()：部分嵌入環境會直接回傳 false。改為 4 秒內再按一次確認。

@@ -2511,31 +2511,33 @@ function repayAmount(s,p,d,bot,buffer,rng){
 //   點卡片呼叫 onCard(座位索引, 卡片索引)。
 
 const TABLE_SLOTS=5;
-function createIsoBoard({table:tableMode=false,onCard=null}={}){
+// 其他地圖（企業版）：createIsoBoard({map,title,backMark})；map 沒有 highway／abroad 時不畫高速公路、國外島與機場裝飾。
+//   model.tiles.main[i].label 可覆寫格子名稱；model.pawns[i].cls 可加額外 class（例如罷工幽靈 'ghost'）。
+function createIsoBoard({table:tableMode=false,onCard=null,map=MAP,title='人生棋局棋盤',backMark='人生'}={}){
   const W=96,H=48,DEPTH=12,MARGIN=40,NS='http://www.w3.org/2000/svg';
-  const LABEL={home:'家鄉',fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',exit:'出口',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國'};
-  const ICON={home:'⌂',fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',airport:'✈',ramp:'⇢',exit:'⇠',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡'};
+  const LABEL={start:'出發',global:'全球',personal:'個人',sector:'產業',home:'家鄉',fortune:'好運',lottery:'彩券行',market:'市場',chance:'機會',loss:'災難',airport:'機場',ramp:'交流道',exit:'出口',toll:'收費站',arrival:'入境',abroad:'國外',return:'回國'};
+  const ICON={start:'↗',global:'◎',personal:'◇',sector:'▦',home:'⌂',fortune:'✦',lottery:'❖',market:'◎',chance:'?',loss:'⚠',airport:'✈',ramp:'⇢',exit:'⇠',toll:'¤',arrival:'⇣',abroad:'◍',return:'⇡'};
   const iso=(x,y)=>({x:(x-y)*W/2,y:(x+y)*H/2});
   const unIso=p=>({gx:(p.x/(W/2)+p.y/(H/2))/2,gy:(p.y/(H/2)-p.x/(W/2))/2});
-  const {n,k}=MAP;
+  const {n,k}=map,hasAbroad=map.abroad.length>0;
   // 浮空島放在右上邊外側（畫面右上角）。
   const edgeMid=iso((n-1)*.62,0),ic0=iso((k-1)/2,(k-1)/2);
   const islandOrigin={x:edgeMid.x+W*1.15-ic0.x,y:edgeMid.y-H*(k*.5+2.1)-ic0.y};
   const islandMid={x:islandOrigin.x+ic0.x,y:islandOrigin.y+ic0.y};
   const center=key=>{
     const [t,iStr]=key.split('-'),i=Number(iStr);
-    const xy=t==='main'?MAP.main[i]:t==='highway'?MAP.highway[i]:MAP.abroad[i];
+    const xy=t==='main'?map.main[i]:t==='highway'?map.highway[i]:map.abroad[i];
     if(!xy)return {x:0,y:0};
     const p=iso(xy[0],xy[1]);
     return t==='abroad'?{x:p.x+islandOrigin.x,y:p.y+islandOrigin.y}:p;
   };
-  const allKeys=[...MAP.main.map((_,i)=>`main-${i}`),...MAP.highway.map((_,i)=>`highway-${i}`),...MAP.abroad.map((_,i)=>`abroad-${i}`)];
+  const allKeys=[...map.main.map((_,i)=>`main-${i}`),...map.highway.map((_,i)=>`highway-${i}`),...map.abroad.map((_,i)=>`abroad-${i}`)];
   // 固定的地圖範圍：所有格子、浮空島的岩石與上方的棋子空間，再往外留一點邊。
   // 桌面模式改由 layoutTable() 依座位重新計算（框住格子與桌上的卡），pan 是可拖曳的範圍（整張桌子）。
   let rect=(()=>{
     const pts=allKeys.map(center);
     const x0=Math.min(...pts.map(p=>p.x))-W/2,x1=Math.max(...pts.map(p=>p.x))+W/2;
-    const y0=Math.min(...pts.map(p=>p.y))-H/2-56,y1=Math.max(islandMid.y+k*H*1.05,...pts.map(p=>p.y+H/2+DEPTH+14));
+    const y0=Math.min(...pts.map(p=>p.y))-H/2-56,y1=Math.max(hasAbroad?islandMid.y+k*H*1.05:-Infinity,...pts.map(p=>p.y+H/2+DEPTH+14));
     return {x:x0-MARGIN,y:y0-MARGIN,w:x1-x0+2*MARGIN,h:y1-y0+2*MARGIN};
   })();
   let pan=rect;
@@ -2589,8 +2591,8 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
 
   const el=document.createElement('div');el.className=`iso-board${tableMode?' table-mode':''}`;el.tabIndex=0;
   el.setAttribute('aria-label','等角棋盤：拖曳移動、滾輪或兩指縮放、方向鍵平移');
-  el.innerHTML=`<svg class="iso-svg" role="img" aria-label="人生棋局棋盤">${tableMode?'<defs><radialGradient id="felt-grad" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#357b78"/><stop offset="1" stop-color="#1c4a4c"/></radialGradient></defs>':''}<g class="iso-world"><g class="iso-table"></g><g class="iso-static"></g><g class="iso-cards"></g><g class="iso-pawns"></g></g></svg>
-    ${tableMode?'':`<div class="iso-cam"><button type="button" data-iso="main">🏠 主島</button><button type="button" data-iso="island">🏝 國外島</button><button type="button" data-iso="all">⤢ 全覽</button><span class="iso-zoom"><button type="button" data-iso="in" aria-label="放大">＋</button><button type="button" data-iso="out" aria-label="縮小">－</button></span></div>`}`;
+  el.innerHTML=`<svg class="iso-svg" role="img" aria-label="${title}">${tableMode?'<defs><radialGradient id="felt-grad" cx="50%" cy="45%" r="65%"><stop offset="0" stop-color="#357b78"/><stop offset="1" stop-color="#1c4a4c"/></radialGradient></defs>':''}<g class="iso-world"><g class="iso-table"></g><g class="iso-static"></g><g class="iso-cards"></g><g class="iso-pawns"></g></g></svg>
+    ${tableMode?'':`<div class="iso-cam"><button type="button" data-iso="main">🏠 主島</button>${hasAbroad?'<button type="button" data-iso="island">🏝 國外島</button>':''}<button type="button" data-iso="all">⤢ 全覽</button><span class="iso-zoom"><button type="button" data-iso="in" aria-label="放大">＋</button><button type="button" data-iso="out" aria-label="縮小">－</button></span></div>`}`;
   const svg=el.querySelector('svg'),world=el.querySelector('.iso-world'),tableG=el.querySelector('.iso-table'),staticG=el.querySelector('.iso-static'),cardsG=el.querySelector('.iso-cards'),pawnsG=el.querySelector('.iso-pawns');
   const mk=(tag,attrs,parent)=>{const e=document.createElementNS(NS,tag);for(const [a,v] of Object.entries(attrs))e.setAttribute(a,v);if(parent)parent.appendChild(e);return e};
   const txt=(parent,attrs,text)=>{const e=mk('text',attrs,parent);e.textContent=text;return e};
@@ -2612,7 +2614,7 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
   }
 
   /* ---------- 格子 ---------- */
-  function tile(g,key,type,{road=false,event=null,flipped=false,boosted=false}={}){
+  function tile(g,key,type,{road=false,event=null,flipped=false,boosted=false,label=null}={}){
     const c=center(key),f=(W/2-3)/(W/2);
     const T=[[c.x,c.y-H/2],[c.x+W/2,c.y],[c.x,c.y+H/2],[c.x-W/2,c.y]].map(q=>[c.x+(q[0]-c.x)*f,c.y+(q[1]-c.y)*f]);
     const down=q=>[q[0],q[1]+DEPTH];
@@ -2625,7 +2627,7 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
       if(event){mk('circle',{cx:c.x,cy:c.y-1,r:10,class:`iso-ev ev-${event}`},tg);txt(tg,{x:c.x,y:c.y+3,'text-anchor':'middle',class:`iso-evicon ev-${event}`},ICON[event])}
       return;
     }
-    txt(tg,{x:c.x,y:c.y+2,'text-anchor':'middle',class:'iso-lbl'},`${ICON[type]} ${LABEL[type]}`);
+    txt(tg,{x:c.x,y:c.y+2,'text-anchor':'middle',class:'iso-lbl'},`${ICON[type]} ${label||LABEL[type]}`);
     const [t,i]=key.split('-');
     txt(tg,{x:c.x,y:c.y+15,'text-anchor':'middle',class:'iso-num'},t==='main'?String(i).padStart(2,'0'):t==='abroad'?`A${Number(i)+1}`:`H${Number(i)+1}`);
     if(flipped||boosted){const w=34;mk('rect',{x:c.x-w/2,y:c.y-H/2+2,width:w,height:13,rx:6.5,class:flipped?'iso-tag bad':'iso-tag good'},tg);txt(tg,{x:c.x,y:c.y-H/2+11.5,'text-anchor':'middle',class:'iso-tagtext'},flipped?'衰退':'×1.5')}
@@ -2646,7 +2648,8 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
     staticG.textContent='';
     const g=staticG;
     const isl=mk('g',{class:'iso-island'},g);
-    if(tableMode){
+    if(!hasAbroad){}
+    else if(tableMode){
       // 桌面模式：國外只留格子，直接放在桌上
       const ic=[iso(-.6,-.6),iso(k-.4,-.6),iso(k-.4,k-.4),iso(-.6,k-.4)].map(p=>[p.x+islandOrigin.x,p.y+islandOrigin.y+DEPTH+6]);
       mk('polygon',{points:pts(ic),class:'iso-shadow'},isl);
@@ -2658,24 +2661,27 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
       mk('polygon',{points:pts([[ic[2][0],ic[2][1]+DEPTH],[ic[1][0],ic[1][1]+DEPTH],tip,kink]),class:'iso-rock r'},isl);
       mk('polygon',{points:pts(ic.map(p=>[p[0],p[1]+DEPTH])),class:'iso-grass'},isl);
     }
-    MAP.abroad.map((xy,i)=>({xy,i})).sort((a,b)=>(a.xy[0]+a.xy[1])-(b.xy[0]+b.xy[1])||a.xy[0]-b.xy[0])
+    map.abroad.map((xy,i)=>({xy,i})).sort((a,b)=>(a.xy[0]+a.xy[1])-(b.xy[0]+b.xy[1])||a.xy[0]-b.xy[0])
       .forEach(({i})=>tile(isl,`abroad-${i}`,tiles.abroad[i]||'abroad'));
-    if(!tableMode)for(const [dx,dy] of [[-10,0],[12,6],[0,-10]]){const x=islandMid.x+dx,y=islandMid.y+dy;mk('rect',{x:x-2,y:y-12,width:4,height:12,class:'iso-trunk'},isl);mk('circle',{cx:x,cy:y-18,r:9,class:'iso-tree'},isl)}
+    if(hasAbroad&&!tableMode)for(const [dx,dy] of [[-10,0],[12,6],[0,-10]]){const x=islandMid.x+dx,y=islandMid.y+dy;mk('rect',{x:x-2,y:y-12,width:4,height:12,class:'iso-trunk'},isl);mk('circle',{cx:x,cy:y-18,r:9,class:'iso-tree'},isl)}
     // 主島：陰影、中央草地、格子（依 x+y 由後往前畫）
     const cs=[iso(-.6,-.6),iso(n-.4,-.6),iso(n-.4,n-.4),iso(-.6,n-.4)];
     mk('polygon',{points:pts(cs.map(p=>[p.x,p.y+DEPTH+10])),class:'iso-shadow'},g);
     const inner=[iso(.6,.6),iso(n-1.6,.6),iso(n-1.6,n-1.6),iso(.6,n-1.6)];
     mk('polygon',{points:pts(inner.map(p=>[p.x,p.y])),class:'iso-grass inner'},g);
-    const all=[...MAP.main.map((xy,i)=>({xy,key:`main-${i}`,t:tiles.main[i]})),...MAP.highway.map((xy,i)=>({xy,key:`highway-${i}`,road:true,ev:tiles.highway[i]}))]
+    const all=[...map.main.map((xy,i)=>({xy,key:`main-${i}`,t:tiles.main[i]})),...map.highway.map((xy,i)=>({xy,key:`highway-${i}`,road:true,ev:tiles.highway[i]}))]
       .sort((a,b)=>(a.xy[0]+a.xy[1])-(b.xy[0]+b.xy[1])||a.xy[0]-b.xy[0]);
     const tg=mk('g',{},g);
-    for(const x of all){if(x.road)tile(tg,x.key,'road',{road:true,event:x.ev});else tile(tg,x.key,x.t.type,{flipped:x.t.flipped,boosted:x.t.boosted})}
+    for(const x of all){if(x.road)tile(tg,x.key,'road',{road:true,event:x.ev});else tile(tg,x.key,x.t.type,{flipped:x.t.flipped,boosted:x.t.boosted,label:x.t.label})}
     // 裝飾：家鄉的房子、機場塔台、交流道路牌
     const deco=mk('g',{},g),home=center('main-0');block(deco,home.x+36,home.y-2,.2,.2,18,'house');
-    const ai=tiles.main.findIndex(t=>t.type==='airport'),air=center(`main-${ai}`);block(deco,air.x+36,air.y-2,.12,.12,32,'tower');
+    const ai=tiles.main.findIndex(t=>t.type==='airport'),air=center(`main-${ai}`);if(ai>=0)block(deco,air.x+36,air.y-2,.12,.12,32,'tower');
     const ri=tiles.main.findIndex(t=>t.type==='ramp'),rc=center(`main-${ri}`);
-    mk('line',{x1:rc.x,y1:rc.y-34,x2:rc.x,y2:rc.y-8,class:'iso-pole'},deco);
-    mk('rect',{x:rc.x-30,y:rc.y-52,width:60,height:18,rx:3,class:'iso-sign'},deco);txt(deco,{x:rc.x,y:rc.y-39,'text-anchor':'middle',class:'iso-signtext'},'↙ 高速公路');
+    if(ri>=0){
+      mk('line',{x1:rc.x,y1:rc.y-34,x2:rc.x,y2:rc.y-8,class:'iso-pole'},deco);
+      mk('rect',{x:rc.x-30,y:rc.y-52,width:60,height:18,rx:3,class:'iso-sign'},deco);txt(deco,{x:rc.x,y:rc.y-39,'text-anchor':'middle',class:'iso-signtext'},'↙ 高速公路');
+    }
+    if(ai<0||!hasAbroad)return;
     // 航線：機場 → 入境
     const a1=center('abroad-0'),ctrl={x:Math.min(air.x,a1.x)-150,y:(air.y+a1.y)/2-30};
     const d=`M${air.x},${air.y-30} Q${ctrl.x},${ctrl.y} ${a1.x},${a1.y-24}`;
@@ -2725,7 +2731,7 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
         }else if(c.face==='down'){
           const ins=.1*fs,inner=[corner(-hw+ins,-hh+ins),corner(hw-ins,-hh+ins),corner(hw-ins,hh-ins),corner(-hw+ins,hh-ins)];
           mk('polygon',{points:pts(inner),class:'tbl-card-back'},cg);
-          txt(cg,{x:m[0],y:m[1]+5*fs,'text-anchor':'middle',class:'tbl-card-backmark',style:`font-size:${11*fs}px`},'人生');
+          txt(cg,{x:m[0],y:m[1]+5*fs,'text-anchor':'middle',class:'tbl-card-backmark',style:`font-size:${11*fs}px`},backMark);
         }else{
           txt(cg,{x:m[0],y:m[1]+4*fs,'text-anchor':'middle',class:'tbl-card-empty'},'＋');
         }
@@ -2760,6 +2766,7 @@ function createIsoBoard({table:tableMode=false,onCard=null}={}){
       g.querySelector('.iso-pawn-stick').style.stroke=p.color;g.querySelector('.iso-pawn-head').style.fill=p.color;
       g.querySelector('.iso-pawn-icon').textContent=p.icon||'';g.querySelector('title').textContent=p.name||'';
       g.classList.toggle('current',!!p.current);g.classList.toggle('moving',!!p.moving);
+      if(p.cls!==g.dataset.cls){if(g.dataset.cls)g.classList.remove(g.dataset.cls);if(p.cls)g.classList.add(p.cls);g.dataset.cls=p.cls||''}
       g.style.transform=`translate(${x}px,${y}px)`;
       pawnsG.appendChild(g);
     }

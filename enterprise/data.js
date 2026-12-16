@@ -96,4 +96,10 @@ export const FED_RULES=[
   {id:'F10',name:'資產泡沫過熱',fields:['stockReturn3Pct','loanGrowth3Pct','fedRatePct'],formula:'股市三季 ≥ 30% 且放款三季 ≥ 20%'}
 ];
 export const FED_PRIORITY=['F08','F09','F07','F03','F01','F06','F04','F02','F05','F10'];
-export const BOARD = Array.from({length:24},(_,i)=> i===0?{type:'start',label:'出發'}:{type:['global','personal','sector'][(i-1)%3],label:{global:'全球事件',personal:'個人事件',sector:'產業事件'}[['global','personal','sector'][(i-1)%3]]});
+// 等角棋盤（personal/iso.js）的格子座標：7×7 外圈剛好 24 格，順序與 BOARD 相同；企業版沒有高速公路與國外島。
+export const MAP=(()=>{
+  const n=7,r=[];
+  for(let y=n-1;y>=1;y--)r.push([n-1,y]);for(let x=n-1;x>=1;x--)r.push([x,0]);for(let y=0;y<=n-2;y++)r.push([0,y]);for(let x=0;x<=n-2;x++)r.push([x,n-1]);
+  return {n,m:0,k:0,main:r,highway:[],abroad:[]};
+})();
+export const BOARD =Array.from({length:24},(_,i)=> i===0?{type:'start',label:'出發'}:{type:['global','personal','sector'][(i-1)%3],label:{global:'全球事件',personal:'個人事件',sector:'產業事件'}[['global','personal','sector'][(i-1)%3]]});
