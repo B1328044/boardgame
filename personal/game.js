@@ -2525,7 +2525,8 @@ function isNewerGame(incoming,current){
 // 單機版（app.js）與連線大螢幕（online/host.js）共用。地圖大小固定為「剛好看得到兩座島再往外一些」，
 // 最小縮放就是全覽，放大後只能在這個範圍內拖曳。
 // 用法：const board=createIsoBoard(); 把 board.el 放進畫面；每次狀態改變呼叫 board.render(model)。
-//   board.follow(key,{y,s,ms})：鏡頭飛到某一格（連線大螢幕跟著目前玩家）。
+//   board.follow(key,{y,s,ms})：鏡頭飛到某一格（連線大螢幕跟著目前玩家；單機版走路時跟著棋子）。
+//   board.overview(ms)：鏡頭平滑回到全覽。
 //   model.tiles：{main:[{type,flipped,boosted}], highway:['fortune',...], abroad:['arrival',...]}
 //   model.pawns：[{id,key:'main-3',color:'#0f9688',icon:'🧾',name,current,moving}]
 //   model.activeKey：要標亮的格子（走路動畫目前所在格）
@@ -2882,6 +2883,8 @@ function createIsoBoard({table:tableMode=false,onCard=null,map=MAP,title='人生
       // 不受地圖範圍限制：玩家走到地圖邊緣時也能放在畫面中間。
       userMoved=true;flyTo({x:vw()/2-c.x*scale,y:(y??vh()/2)-c.y*scale,s:scale},ms,true);
     },
+    // 鏡頭平滑回到全覽（單機版棋子走完路後用），之後畫面大小改變也維持全覽。
+    overview(ms=600){if(!vw()||!vh())return;userMoved=false;flyTo(views.all(),ms)},
     render({tiles,pawns=[],activeKey=null,seats=[]}){
       const sig=JSON.stringify(tiles);
       if(sig!==tileSig){tileSig=sig;drawStatic(tiles)}
@@ -2929,7 +2932,12 @@ function notify(msg){const el=$('#toast');el.textContent=msg;el.classList.add('s
 const newGameId=()=>globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random()}`;
 function prepareNewSession(g){const prev=syncInfo(state);g.sync={gameId:newGameId(),revision:0,updatedAt:Math.max(Date.now(),(prev?.updatedAt||0)+1,resetAt+1),writerId:tabId}}
 function readStored(){try{const raw=localStorage.getItem(storageKey);const g=raw?importGame(raw):null;return g&&g.variant!==VARIANT?null:g}catch{return undefined}}
-function cancelAnimation(){animationSerial++;animation=null}
+function cancelAnimation(){animationSerial++;animation=null;camRelease()}
+// 鏡頭跟隨：棋子要走路時鏡頭拉近到棋子，每走一步跟過去，走完（或動畫被取消）回到全覽。
+const CAM_IN_MS=500,CAM_OUT_MS=700;let camFollowing=false;
+// 拉近倍數依畫面短邊：桌機約看得到半個主島，手機直式也不會拉得太近。
+function camFollow(key,ms){if(!isoBoard||tab!=='business'||page!=='game')return;camFollowing=true;const el=isoBoard.el;isoBoard.follow(key,{ms,s:Math.min(el.clientWidth,el.clientHeight)/500})}
+function camRelease(){if(!camFollowing)return;camFollowing=false;isoBoard?.overview(CAM_OUT_MS)}
 function save(){
   if(!state)return;if(!state.sync)prepareNewSession(state);
   state.sync.revision++;state.sync.updatedAt=Math.max(Date.now(),state.sync.updatedAt+1);state.sync.writerId=tabId;
@@ -3619,14 +3627,14 @@ function moveTokenStep(key,ms){
   animation?.visited.add(key);sfx('step',animation?.visited.size||1);
   if(tab!=='business'||page!=='game')return;
   document.documentElement.style.setProperty('--iso-step',`${Math.max(60,ms-60)}ms`);
-  renderPawns();
+  renderPawns();camFollow(key,ms*.9);
 }
 function beginRollAnimation({playerId,from,path,dice,reels,walkOnly=false}){
   if(!state||currentPlayer()?.id!==playerId||state.dice!==dice||document.hidden||tab!=='business'||page!=='game')return;
   cancelAnimation();const serial=animationSerial,route=path.map(nodeKey),stepMs=stepMsFor(route.length);
   animation={playerId,position:nodeKey(from),dice,reels,path:route,displayReels:[0,0],reelPositions:[0,0],spinning:[true,true],visited:new Set(),stage:walkOnly?'moving':'rolling'};
   renderBoard();renderTurn();renderDock();
-  if(walkOnly){void (async()=>{for(const key of animation.path){if(serial!==animationSerial)return;animation.position=key;moveTokenStep(key,stepMs);await pause(stepMs)}if(serial!==animationSerial)return;animation=null;renderBoard();renderTurn();renderDock();scheduleBot()})();return}
+  if(walkOnly){void (async()=>{camFollow(animation.position,CAM_IN_MS);await pause(CAM_IN_MS);for(const key of animation.path){if(serial!==animationSerial)return;animation.position=key;moveTokenStep(key,stepMs);await pause(stepMs)}if(serial!==animationSerial)return;animation=null;camRelease();renderBoard();renderTurn();renderDock();scheduleBot()})();return}
   sfx('spin');
   void (async()=>{
     const stop=[8,14];
@@ -3636,9 +3644,11 @@ function beginRollAnimation({playerId,from,path,dice,reels,walkOnly=false}){
       for(let i=0;i<2;i++){if(!animation.spinning[i])continue;if(t<stop[i])animation.reelPositions[i]++;else{const d=(reels[i]-animation.reelPositions[i]%7+7)%7;animation.reelPositions[i]+=d||7;animation.spinning[i]=false;sfx('reelStop',i)}animation.displayReels[i]=animation.reelPositions[i]%7;const el=reelsEl[i];if(el){el.querySelector('.slot-strip').style.transform=`translateY(-${animation.reelPositions[i]*100}%)`;el.classList.toggle('spinning',animation.spinning[i])}}
     }
     if(serial!==animationSerial)return;animation.displayReels=[...reels];animation.stage='result';renderBoard();renderTurn();renderDock();
+    // 停在結果的 600ms 裡鏡頭拉近到棋子，不多花時間。原地停留（沒有路徑）就不拉近。
+    if(animation.path.length)camFollow(animation.position,CAM_IN_MS);
     await pause(600);if(serial!==animationSerial)return;animation.stage='moving';renderBoard();renderTurn();renderDock();
     for(const key of animation.path){if(serial!==animationSerial)return;animation.position=key;moveTokenStep(key,stepMs);await pause(stepMs)}
-    if(serial!==animationSerial)return;animation=null;renderBoard();renderTurn();renderDock();scheduleBot();
+    if(serial!==animationSerial)return;animation=null;camRelease();renderBoard();renderTurn();renderDock();scheduleBot();
   })();
 }
 // 用手牌：GPS 導航會走路（不轉拉霸），其他直接結算。

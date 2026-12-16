@@ -2500,7 +2500,8 @@ function repayAmount(s,p,d,bot,buffer,rng){
 // 單機版（app.js）與連線大螢幕（online/host.js）共用。地圖大小固定為「剛好看得到兩座島再往外一些」，
 // 最小縮放就是全覽，放大後只能在這個範圍內拖曳。
 // 用法：const board=createIsoBoard(); 把 board.el 放進畫面；每次狀態改變呼叫 board.render(model)。
-//   board.follow(key,{y,s,ms})：鏡頭飛到某一格（連線大螢幕跟著目前玩家）。
+//   board.follow(key,{y,s,ms})：鏡頭飛到某一格（連線大螢幕跟著目前玩家；單機版走路時跟著棋子）。
+//   board.overview(ms)：鏡頭平滑回到全覽。
 //   model.tiles：{main:[{type,flipped,boosted}], highway:['fortune',...], abroad:['arrival',...]}
 //   model.pawns：[{id,key:'main-3',color:'#0f9688',icon:'🧾',name,current,moving}]
 //   model.activeKey：要標亮的格子（走路動畫目前所在格）
@@ -2857,6 +2858,8 @@ function createIsoBoard({table:tableMode=false,onCard=null,map=MAP,title='人生
       // 不受地圖範圍限制：玩家走到地圖邊緣時也能放在畫面中間。
       userMoved=true;flyTo({x:vw()/2-c.x*scale,y:(y??vh()/2)-c.y*scale,s:scale},ms,true);
     },
+    // 鏡頭平滑回到全覽（單機版棋子走完路後用），之後畫面大小改變也維持全覽。
+    overview(ms=600){if(!vw()||!vh())return;userMoved=false;flyTo(views.all(),ms)},
     render({tiles,pawns=[],activeKey=null,seats=[]}){
       const sig=JSON.stringify(tiles);
       if(sig!==tileSig){tileSig=sig;drawStatic(tiles)}
