@@ -42,10 +42,6 @@ function strikeCard(g,cur){
 function gameScreen(){
   const g=pub.game,cur=g.players.find(p=>p.id===g.currentId),finished=pub.status!=='playing';
   $('#round-number').textContent=String(g.round).padStart(2,'0');$('#round-limit').textContent=`／${g.maxRounds} 季`;
-  const tiles=g.tiles.map((t,i)=>{
-    const [row,col]=boardCoords(i),ghost=g.ghostPosition===i;
-    return `<div class="tile ${t.type} ${ghost?'ghost-tile':''}" data-tile-index="${i}" style="grid-row:${row};grid-column:${col}"><span class="tile-number">${String(i).padStart(2,'0')}</span><span class="tile-type">${h({global:'全球',personal:'個人'}[t.type]||t.label)}</span><span class="tile-icon">${ENT_TILE_ICON[t.type]}</span>${ghost?'<span class="ghost-mark" title="罷工幽靈">👻</span>':''}<div class="tile-tokens"></div></div>`;
-  }).join('');
   const rolling=rollFx&&Date.now()-rollFx<REEL_MS;if(rolling)setTimeout(render,REEL_MS+50);
   const reels=g.reels||[0,0],d=g.fed.decision;
   const fedNews=!finished&&g.phase==='roll'&&g.turnIndex===0&&d&&d.round===g.round-1;
@@ -69,7 +65,7 @@ function gameScreen(){
         <div class="panel mini-panel ${fedPing?'ping':''}" style="${fedPing?f.style:''}"><div class="panel-title"><h3>總體經濟</h3><span class="pill">AI 聯準會</span></div><div class="mini-economy">${[['政策利率',pctOr(fed.rate,2)],['預估通膨',pctOr(fed.inflation,2)],['失業率',pctOr(fed.unemployment,2)],['營收成長',pctOr(fed.growth)],['股價指數',num(fed.stock)],['貨幣政策',fed.program||'無']].map(([a,b])=>`<div class="mini-stat"><span>${a}</span><strong>${b}</strong></div>`).join('')}</div>${d?`<p class="muted small">第 ${d.round} 季決策：${h(d.action)}</p>`:'<p class="muted small">第一季結算後聯準會才會做決定。</p>'}</div>
         <div class="panel ent-events"><h3>進行中的全球／產業事件</h3>${events?`<ul>${events}</ul>`:'<p class="muted small">目前沒有。</p>'}</div>
       </aside>
-      <section class="host-board panel"><div class="panel-title"><div><p class="eyebrow">BOARD / 棋盤</p><h2>經濟版圖</h2></div><div class="legend"><span><i class="dot global"></i>全球</span><span><i class="dot personal"></i>個人</span><span><i class="dot sector"></i>產業</span><span>👻 罷工</span></div></div><div class="board" id="board">${tiles}<div class="board-center">${center}</div></div></section>
+      <section class="host-board panel"><div class="panel-title"><div><p class="eyebrow">BOARD / 棋盤</p><h2>經濟版圖</h2></div><div class="legend"><span><i class="dot global"></i>全球</span><span><i class="dot personal"></i>個人</span><span><i class="dot sector"></i>產業</span><span>👻 罷工</span></div></div><div class="iso-wrap" id="board"><div class="board-center">${center}</div></div></section>
       <aside class="host-right">
         <div class="panel"><div class="panel-title"><h3>淨資產目標進度</h3><span class="pill">目標 ${num(g.targetWealth)}</span></div><div class="pub-players">${players}</div><p class="muted small">現金、負債與損益只顯示在各公司自己的手機上；這裡只顯示離目標還有多遠。</p></div>
       </aside>

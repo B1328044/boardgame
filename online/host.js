@@ -111,7 +111,7 @@ function render(){
   if(!host){view.innerHTML=startScreen();return}
   if(!pub){view.innerHTML='<div class="empty-state gap-top">載入房間中…</div>';return}
   // 個人版遊戲中：地圖當整個畫面的背景，其他方塊浮在上面（樣式在 online.css 的 body.host-game）。
-  document.body.classList.toggle('host-game',!!inGame&&CFG.mode==='personal');
+  document.body.classList.toggle('host-game',!!inGame);
   view.innerHTML=inGame?gameScreen():lobbyScreen();
   if(inGame)placePawns();
   if($('#log-dialog')?.open)fillLogDialog();
@@ -135,7 +135,8 @@ function lobbyScreen(){
 }
 /* ---------- 棋子：頭像＋逐格走路 ---------- */
 // 個人版的位置有軌道（主地圖、高速公路、國外），用「軌道-格子」當鍵；企業版只有主地圖的格子編號。
-const posKey=p=>p.track?`${p.track}-${p.position}`:String(p.position);
+// 個人版有 track（main／highway／abroad）；企業版只有主環，一律用 main-格號，和等角棋盤的格子對上。
+const posKey=p=>`${p.track||'main'}-${p.position}`;
 const nodeKeyOf=n=>`${n.t}-${n.i}`;
 function trackMoves(g){
   if(!g){shownPos.clear();walk=null;return}
@@ -151,9 +152,9 @@ function trackMoves(g){
       const mv=g.lastMove;
       if(p.id===g.currentId&&mv?.playerId===p.id&&mv.path.length){path=mv.path.map(nodeKeyOf);if(mv.returned)path.push(now);if(path.at(-1)!==now)path=null}
     } else {
-      const steps=(p.position-Number(was)+n)%n;
+      const from=Number(String(was).split('-').pop()),steps=(p.position-from+n)%n;
       // 這一季剛拉霸、而且剛好前進拉霸點數：一格一格走過去；其他位置變化直接跳到新格子。
-      if(p.id===g.currentId&&g.dice&&steps===g.dice)path=Array.from({length:steps},(_,i)=>String((Number(was)+i+1)%n));
+      if(p.id===g.currentId&&g.dice&&steps===g.dice)path=Array.from({length:steps},(_,i)=>`main-${(from+i+1)%n}`);
     }
     if(path){
       if(walk)shownPos.set(walk.playerId,walk.path.at(-1));   // 上一位還沒走完就直接到位
@@ -178,10 +179,13 @@ const pawn=(p,current,moving)=>`<span class="pawn ${current?'current':''} ${movi
 // 個人版用等角棋盤（personal/iso.js）：只建立一次，每次重畫畫面後把它放回 #board，鏡頭位置與棋子動畫都不會重來。
 let hostIso=null;
 function placeIsoPawns(wrap,g,movingId){
-  if(!hostIso)hostIso=createIsoBoard();
+  if(!hostIso)hostIso=createIsoBoard({title:CFG.mode==='enterprise'?'經濟棋局棋盤':'人生棋局棋盤'});
   if(hostIso.el.parentNode!==wrap)wrap.prepend(hostIso.el);
   const pawns=g.players.filter(p=>!p.bankrupt).map(p=>({id:p.id,key:shownPos.get(p.id)??posKey(p),color:COLORS[p.color],icon:p.icon,name:p.name,current:p.id===g.currentId,moving:p.id===movingId}));
-  hostIso.render({tiles:{main:g.tiles,highway:g.highway.tiles,abroad:g.abroad.tiles},pawns,activeKey:movingId?pawns.find(p=>p.id===movingId)?.key:null});
+  // 企業版：只有產業格顯示產業名稱，其他用等角棋盤的短名稱；罷工幽靈當成一顆會飄的棋子。
+  const ent=CFG.mode==='enterprise',main=ent?g.tiles.map(t=>({type:t.type,label:t.type==='sector'?t.label:null})):g.tiles;
+  const all=ent&&Number.isInteger(g.ghostPosition)?[{id:'ghost',key:`main-${g.ghostPosition}`,color:'#efe6fa',icon:'👻',name:`罷工幽靈（第 ${g.ghostPosition} 格）`,cls:'ghost'},...pawns]:pawns;
+  hostIso.render({tiles:{main,highway:g.highway?.tiles||[],abroad:g.abroad?.tiles||[]},pawns:all,activeKey:movingId?pawns.find(p=>p.id===movingId)?.key:null});
   followCamera(wrap,g,movingId,pawns);
 }
 // 鏡頭跟著目前玩家（走路時跟著每一步）：走路時收起中間的彈窗，玩家在畫面正中間；
@@ -208,7 +212,7 @@ function placePawns(movingId=walk?.playerId){
   const groups=new Map();
   for(const p of g.players){if(p.bankrupt)continue;const pos=shownPos.get(p.id)??posKey(p);if(!groups.has(pos))groups.set(pos,[]);groups.get(pos).push(p)}
   for(const [pos,list] of groups){
-    const tile=board.querySelector(`[data-node="${pos}"]`)||board.querySelector(`[data-tile-index="${pos}"]`);if(!tile)continue;
+    const tile=board.querySelector(`[data-node="${pos}"]`)||board.querySelector(`[data-tile-index="${pos.replace(/^main-/,'')}"]`);if(!tile)continue;
     list.sort((a,b)=>(a.id===g.currentId)-(b.id===g.currentId));   // 目前玩家疊在最上面
     const box=tile.querySelector('.tile-tokens');box.classList.toggle('crowded',list.length>3);
     box.innerHTML=list.map(p=>pawn(p,p.id===g.currentId,p.id===movingId)).join('');
