@@ -126,6 +126,8 @@ export class Room{
   }
 
   /* ---------- 視角過濾 ---------- */
+  // 排名（公開）：照淨資產排，只公開名次、不公開金額；同分同名次。
+  standings(){const g=this.game,sc=g.players.map(p=>companyPosition(g,p.roleId).netWorth);return sc.map(s=>1+sc.filter(x=>x>s).length)}
   // 公開：位置、企業、淨資產目標進度、事件、景氣與聯準會；不含現金、負債與損益明細。
   publicView(){
     const g=this.game;
@@ -143,10 +145,10 @@ export class Room{
         // 背景音樂依景氣切換：營收成長 ≤ −2% 算衰退、≥ 4% 算過熱。
         regime:snap.growthPct===null?'normal':snap.growthPct<=-2?'recession':snap.growthPct>=4?'boom':'normal',
         tiles:BOARD.map((t,i)=>({type:t.type,label:t.type==='sector'?sectorForTile(i):t.label})),
-        players:g.players.map((p,i)=>{const r=entRole(p.roleId),pos=companyPosition(g,p.roleId);return {id:p.id,seatId:this.seats[i]?.seatId,name:p.name,roleId:p.roleId,icon:r.icon,roleName:r.name,sector:r.sector,color:p.color,position:p.position,bankrupt:false,
+        players:(rank=>g.players.map((p,i)=>{const r=entRole(p.roleId),pos=companyPosition(g,p.roleId);return {id:p.id,rank:rank[i],seatId:this.seats[i]?.seatId,name:p.name,roleId:p.roleId,icon:r.icon,roleName:r.name,sector:r.sector,color:p.color,position:p.position,bankrupt:false,
           isBot:!!p.bot,botLabel:p.bot?botLabel(p.bot):'',connected:this.seats[i]?.bot?true:!!this.seats[i]?.connected,
           progress:Math.max(0,Math.min(100,Math.round(pos.netWorth/g.targetWealth*100))),
-          shield:p.strikeShield,aeo:p.moveAdjust,stall:p.stallNext,struck:g.struckPlayerIds.includes(p.id)}}),
+          shield:p.strikeShield,aeo:p.moveAdjust,stall:p.stallNext,struck:g.struckPlayerIds.includes(p.id)}}))(this.standings()),
         card:e?{id:e.id,name:e.name,scope:draw.scope,scopeLabel:SCOPE[draw.scope],sector:draw.sector,duration:e.duration,desc:e.desc||'',effects:effectText(e),fallback:draw.fallback||'',sound:SCOPE_SOUND[draw.scope],ownerId:draw.ownerId}:null,
         choosing:g.phase==='choice'&&g.pendingChoice?{name:entEvent(g.pendingChoice.eventId).name}:null,
         fed:{rate:g.fedRatePercent,program:g.monetaryProgram?.type||null,inflation:snap.inflationPct,unemployment:snap.unemploymentPct,growth:snap.growthPct,stock:snap.stockIndex,

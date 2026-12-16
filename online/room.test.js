@@ -213,3 +213,13 @@ test('彩券行：手機看到購買選項與彩金，大螢幕看到開獎結�
   r.act(a.token,{type:'rollDice'});
   const pv=r.publicView().game;assert.equal(pv.lastRoll.dice.length,3);assert.equal(pv.lottery.last.tickets.length,1);assert.notEqual(pv.phase,'dice');
 });
+test('排名：照目標進度排，同分同名次、破產排最後；公開畫面只有名次沒有金額',()=>{
+  const r=new Room('ABCD',{variant:'jobs'});
+  const a=r.addHuman({name:'甲'}),b=r.addHuman({name:'乙'}),c=r.addHuman({name:'丙'}),d=r.addHuman({name:'丁'});r.start();drawDestinies(r);
+  const [pa,pb,pc,pd]=r.game.players;
+  pa.cash=50;pb.cash=200;pc.cash=50;pd.bankrupt=true;
+  for(const p of [pa,pb,pc])p.debts=[];
+  const ranks=Object.fromEntries(r.publicView().game.players.map(p=>[p.name,p.rank]));
+  assert.deepEqual(ranks,{甲:2,乙:1,丙:2,丁:4});
+  assert.ok(!/"cash"|"netWorth"/.test(JSON.stringify(r.publicView())));
+});

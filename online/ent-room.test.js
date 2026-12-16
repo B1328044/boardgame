@@ -34,3 +34,12 @@ test('全部 Bot 也能自動打完一整局；存檔還原後狀態一致',()=>
   const back=Room.fromJSON(JSON.parse(JSON.stringify(r.toJSON())));
   assert.deepEqual(back.publicView(),r.publicView());
 });
+test('排名：照淨資產排，公開畫面只有名次沒有金額',()=>{
+  const r=new Room('ABCD');r.addHuman({name:'甲',roleId:'auto'});r.addHuman({name:'乙',roleId:'bank'});r.start();
+  const co=r.game.companies;co.auto.cash+=1e6;
+  const rank=()=>Object.fromEntries(r.publicView().game.players.map(p=>[p.name,p.rank]));
+  assert.deepEqual(rank(),{甲:1,乙:2});
+  co.bank.cash+=5e6;
+  assert.deepEqual(rank(),{甲:2,乙:1});
+  assert.ok(!/"cash"|"netWorth"/.test(JSON.stringify(r.publicView())));
+});

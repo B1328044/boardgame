@@ -112,9 +112,31 @@ function render(){
   if(!pub){view.innerHTML='<div class="empty-state gap-top">載入房間中…</div>';return}
   // 個人版遊戲中：地圖當整個畫面的背景，其他方塊浮在上面（樣式在 online.css 的 body.host-game）。
   document.body.classList.toggle('host-game',!!inGame);
+  const before=rankTops();
   view.innerHTML=inGame?gameScreen():lobbyScreen();
+  flipRanks(before);
   if(inGame)placePawns();
   if($('#log-dialog')?.open)fillLogDialog();
+}
+// 排名：右側玩家列表照公開的名次排（同名次照座位順序）；名次改變時，每一列從舊位置滑到新位置（FLIP）。
+const byRank=players=>[...players].sort((a,b)=>(a.rank??0)-(b.rank??0));
+const rankBadge=p=>p.rank?`<span class="rank-badge r${p.rank}" title="第 ${p.rank} 名">${p.rank}</span>`:'';
+const RANK_SLIDE_MS=700;
+// 只有順序真的改變的那幾列才滑動（上面某一列變高造成的位移不算）。
+// 大螢幕常常整個重畫，滑到一半被重畫時，新的那一列從同一個進度接著滑，不會重來。
+function rankTops(){return new Map([...document.querySelectorAll('.pub-player[data-pid]')].map((el,i)=>{
+  const t0=Number(el.dataset.slideAt),sliding=t0&&performance.now()-t0<RANK_SLIDE_MS;
+  return [el.dataset.pid,{top:el.getBoundingClientRect().top,i,slide:sliding?{dy:Number(el.dataset.dy),t0}:null}];
+}))}
+// 用開始滑的時間點（不是動畫的 currentTime）接續：動畫還沒開始跑就被重畫時，currentTime 一直是 0。
+function slideRow(el,dy,t0=performance.now()){el.dataset.dy=dy;el.dataset.slideAt=t0;const a=el.animate([{transform:`translateY(${dy}px)`},{transform:'none'}],{id:'rank-slide',duration:RANK_SLIDE_MS,easing:'cubic-bezier(.2,.8,.2,1)'});a.currentTime=performance.now()-t0}
+function flipRanks(before){
+  if(!before.size||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  [...document.querySelectorAll('.pub-player[data-pid]')].forEach((el,i)=>{
+    const was=before.get(el.dataset.pid);if(!was)return;
+    if(was.i===i){if(was.slide)slideRow(el,was.slide.dy,was.slide.t0);return}
+    const dy=was.top-el.getBoundingClientRect().top;if(Math.abs(dy)>=2)slideRow(el,dy);
+  });
 }
 function startScreen(){
   return `<section class="host-start"><p class="eyebrow">連線版 · 大螢幕</p><h1>建立房間，<br><em>大家用手機加入。</em></h1><p class="lead">這台電腦當作大螢幕（建議接投影），顯示棋盤與公開資訊；每位玩家用自己的手機掃 QR 加入，只會看到自己的現金與負債。</p><div class="mode-pick"><button class="primary big" type="button" data-act="create" data-variant="jobs">A 工作卡版房間 →</button><button class="primary big" type="button" data-act="create" data-variant="roles">B 角色版房間 →</button><a class="secondary" href="./ent-host.html">改開企業版房間</a></div><div class="variant-notes"><p><b>A 工作卡版</b>：大家都從基本工作＋學貸起步，在機會牌堆裡抽工作卡換工作，目標淨資產 300 萬。</p><p><b>B 角色版</b>：四種收入角色（底層、上班族、自由業、高管），各有自己的人生目標。</p></div><p class="muted">這台電腦的瀏覽器就是房主：遊戲規則在這裡執行，請在對局結束前保持這個分頁開著。重新整理不會遺失對局。</p></section>`;
@@ -333,9 +355,9 @@ function gameScreen(){
   const center=centerHtml(g,cur,rolling);
   // 新動態提到的玩家，在右側進度列短暫亮起。
   const f=freshStyle(),newText=f.on?g.log.slice(0,fresh.count).join(' '):'';
-  const players=g.players.map(p=>{const ping=newText&&newText.includes(p.name);
+  const players=byRank(g.players).map(p=>{const ping=newText&&newText.includes(p.name);
     const tags=[p.destiny?destinyTag(p.destiny):'',...(p.extraDestinies||[]).map(d=>destinyTag(d,true)),p.handCount?(p.openHand?`<span class="pub-tag hand" title="消息靈通（大嘴巴）：手牌是明牌">📢 ${p.openHand.map(x=>`${x.icon}${h(x.name)}`).join('、')}</span>`:`<span class="pub-tag hand">🂠 手牌 ${p.handCount}</span>`):'',p.car?'<span class="pub-tag">🚗 有車</span>':'',p.house?'<span class="pub-tag">🏠 有房</span>':'',p.training?`<span class="pub-tag">📚 受訓：${h(p.training.name)}</span>`:'',...p.publicDebts.map(d=>`<span class="pub-tag debt">${h(d.name)} ${m(d.balance)}</span>`),...(p.assets||[]).map(a=>`<span class="pub-tag asset">${a.icon} ${h(a.name)}</span>`)].filter(Boolean).join('');
-    return `<div class="pub-player ${p.id===g.currentId?'current':''} ${p.bankrupt?'bankrupt':''} ${ping?'ping':''}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}"><span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · ${whereText(p)}${p.bankrupt?' · 已破產':p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}</small>${tags?`<span class="pub-tags">${tags}</span>`:''}<i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`}).join('');
+    return `<div class="pub-player ${p.id===g.currentId?'current':''} ${p.bankrupt?'bankrupt':''} ${ping?'ping':''}" data-pid="${h(p.id)}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}">${rankBadge(p)}<span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · ${whereText(p)}${p.bankrupt?' · 已破產':p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}</small>${tags?`<span class="pub-tags">${tags}</span>`:''}<i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`}).join('');
   const e=g.economy,econPing=f.on&&/季結算|市場事件/.test(newText);
   return `<div class="host-stage">
     ${ticker(g)}
@@ -347,7 +369,7 @@ function gameScreen(){
       </aside>
       <section class="host-board panel"><div class="panel-title"><div><p class="eyebrow">BOARD / 棋盤</p><h2>人生版圖</h2></div><div class="legend"><span><i class="dot fortune"></i>好運</span><span><i class="dot market"></i>市場</span><span><i class="dot chance"></i>機會</span><span><i class="dot loss"></i>災難</span><span><i class="dot lottery"></i>彩券行</span><span><i class="dot airport"></i>機場</span></div></div><div class="iso-wrap" id="board"><div class="board-center">${center}</div></div></section>
       <aside class="host-right">
-        <div class="panel"><div class="panel-title"><h3>玩家目標進度</h3><span class="pill">公開資訊</span></div><div class="pub-players">${players}</div><p class="muted small">天命卡、工作／角色、車子與學貸、車貸是明牌；現金與其他負債只顯示在各自的手機上。</p></div>
+        <div class="panel"><div class="panel-title"><h3>排名 · 目標進度</h3><span class="pill">公開資訊</span></div><div class="pub-players">${players}</div><p class="muted small">天命卡、工作／角色、車子與學貸、車貸是明牌；現金與其他負債只顯示在各自的手機上。排名照目標進度。</p></div>
       </aside>
     </div></div>`;
 }

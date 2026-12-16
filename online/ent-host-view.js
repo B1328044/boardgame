@@ -50,10 +50,10 @@ function gameScreen(){
     :g.card&&['choice','manage'].includes(g.phase)?cardCard(g,cur)
     :`<div class="center-icon">${fedNews?'🏛️':'⌁'}</div><h3>${fedNews?`聯準會：${h(d.action)}`:h(cur?.name||'')}</h3><p>${fedNews?`第 ${g.round} 季生效 · 政策利率 ${pctOr(g.fed.rate,2)}`:h(ENT_PHASE[g.phase]||'')}</p><div class="slot-machine ${rolling?'is-rolling':''}">${reels.map(v=>`<span class="slot-reel"><span class="slot-strip"><strong class="slot-cell">${rolling?'?':v}</strong></span></span>`).join('')}</div><div class="slot-total">${g.phase==='adjust'?`拉出 ${g.dice}，等 ${h(cur.name)} 選擇 ±1 格`:g.dice===null?'等待拉霸':g.dice===0?'原地停留':`前進 ${g.dice} 格`}</div>`;
   const f=freshStyle(),newText=f.on?g.log.slice(0,fresh.count).join(' '):'';
-  const players=g.players.map(p=>{
+  const players=byRank(g.players).map(p=>{
     const ping=newText&&newText.includes(p.name);
     const tags=[p.shield?'🛡 協約':'',p.aeo?`AEO ${p.aeo}`:'',p.stall?'🔒 下回合停擺':'',p.struck?'👻 本季停工':''].filter(Boolean).join(' · ');
-    return `<div class="pub-player ${p.id===g.currentId?'current':''} ${ping?'ping':''}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}"><span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · 第 ${p.position} 格${p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}${tags?` · ${tags}`:''}</small><i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`;
+    return `<div class="pub-player ${p.id===g.currentId?'current':''} ${ping?'ping':''}" data-pid="${h(p.id)}" style="--player-color:${COLORS[p.color]};${ping?f.style:''}">${rankBadge(p)}<span class="pawn big" style="--c:${COLORS[p.color]}"><span>${p.icon}</span></span><span class="chip-text"><b>${h(p.name)}${g.winnerIds.includes(p.id)?' 🏆':''}</b><small>${h(p.roleName)} · 第 ${p.position} 格${p.isBot?` · 🤖 ${h(p.botLabel)}`:p.connected?'':' · 📵 離線'}${tags?` · ${tags}`:''}</small><i class="chip-track"><i style="width:${p.progress}%"></i></i></span><span class="pub-prog">${p.progress}%</span></div>`;
   }).join('');
   const fed=g.fed,fedPing=f.on&&/季結算|聯準會/.test(newText);
   const events=g.events.map(a=>`<li><span class="dot ${a.scope}"></span><b>${h(a.name)}</b><small>${a.scope==='sector'?h(a.sector)+' · ':''}剩 ${a.left} 季</small></li>`).join('');
@@ -67,7 +67,7 @@ function gameScreen(){
       </aside>
       <section class="host-board panel"><div class="panel-title"><div><p class="eyebrow">BOARD / 棋盤</p><h2>經濟版圖</h2></div><div class="legend"><span><i class="dot global"></i>全球</span><span><i class="dot personal"></i>個人</span><span><i class="dot sector"></i>產業</span><span>👻 罷工</span></div></div><div class="iso-wrap" id="board"><div class="board-center">${center}</div></div></section>
       <aside class="host-right">
-        <div class="panel"><div class="panel-title"><h3>淨資產目標進度</h3><span class="pill">目標 ${num(g.targetWealth)}</span></div><div class="pub-players">${players}</div><p class="muted small">現金、負債與損益只顯示在各公司自己的手機上；這裡只顯示離目標還有多遠。</p></div>
+        <div class="panel"><div class="panel-title"><h3>淨資產排名</h3><span class="pill">目標 ${num(g.targetWealth)}</span></div><div class="pub-players">${players}</div><p class="muted small">現金、負債與損益只顯示在各公司自己的手機上；這裡只顯示名次與離目標還有多遠。</p></div>
       </aside>
     </div></div>`;
 }

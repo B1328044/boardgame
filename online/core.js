@@ -3045,6 +3045,8 @@ class Room{
     if(p.variant==='roles'){const r=roleById(p.roleId);return {kind:'role',id:r.id,icon:r.icon,name:r.name,title:r.title}}
     const j=jobOf(p);return {kind:'job',id:j.id,icon:j.icon,name:j.name,title:`每季薪水 ${j.salary} 萬`}
   }
+  // 排名（公開）：照目標進度排，只公開名次、不公開金額；同分同名次，破產的排最後。
+  standings(){const g=this.game,sc=g.players.map(p=>p.bankrupt?-1:goalProgress(g,p));return sc.map(s=>1+sc.filter(x=>x>s).length)}
   // 大螢幕與所有人都看得到的資料：位置、身分卡、天命卡、車子、明牌負債、目標進度、事件與景氣。不含現金與非明牌的負債。
   publicView(){
     const g=this.game,variant=this.variant;
@@ -3066,14 +3068,14 @@ class Room{
         highway:{from:HIGHWAY.from,to:HIGHWAY.to,toll:HIGHWAY.toll,tiles:HIGHWAY.tiles.map(t=>t.type)},
         abroad:{airport:ABROAD.airport,tiles:ABROAD.tiles.map(t=>t.type)},
         lastMove:g.lastMove?{playerId:g.lastMove.playerId,from:g.lastMove.from,path:g.lastMove.path,returned:!!g.lastMove.returned}:null,
-        players:g.players.map((p,i)=>{const d=p.destinyId?destinyById(p.destinyId):null,idn=this.identity(p);return {id:p.id,seatId:this.seats[i]?.seatId,name:p.name,
+        players:(rank=>g.players.map((p,i)=>{const d=p.destinyId?destinyById(p.destinyId):null,idn=this.identity(p);return {id:p.id,rank:rank[i],seatId:this.seats[i]?.seatId,name:p.name,
           identity:idn,icon:idn.icon,roleName:idn.name,roleId:p.roleId,goal:goalText(p),color:p.color,track:p.track,position:p.position,bankrupt:p.bankrupt,
           destiny:d?destinyCard(p,d.id):null,extraDestinies:(p.extraDestinies??[]).map(id=>destinyCard(p,id)),handCount:(p.hand??[]).length,
           openHand:openHand(p)?(p.hand??[]).map(x=>{const c=cardById(x.cardId);return {icon:c?.icon||'',name:c?.name||x.cardId}}):null,car:!!p.owns.car,house:!!p.owns.house,waitTurns:p.waitTurns,
           training:p.training?{name:jobById(p.training.jobId).name,need:p.training.need}:null,
           publicDebts:p.debts.filter(x=>x.public&&x.balance>0).map(x=>({name:x.name,balance:x.balance})),
           assets:(p.assets??[]).filter(a=>a.type!=='job').map(a=>{const c=cardById(a.cardId);return {id:c.id,icon:c.icon,name:c.name}}),
-          isBot:!!p.bot,botLabel:p.bot?botLabel(p.bot):'',connected:this.seats[i]?.bot?true:!!this.seats[i]?.connected,progress:Math.round(goalProgress(g,p)*100)}}),
+          isBot:!!p.bot,botLabel:p.bot?botLabel(p.bot):'',connected:this.seats[i]?.bot?true:!!this.seats[i]?.connected,progress:Math.round(goalProgress(g,p)*100)}}))(this.standings()),
         destinyReveal:ld?{playerId:g.lastDestiny.playerId,seq:g.lastDestiny.seq,extra:!!g.lastDestiny.extra,...destinyCard(g.players.find(x=>x.id===g.lastDestiny.playerId),ld.id)}:null,
         // 開局三選一：翻開的 3 張大家都看得到（選完就是明牌）。
         destinyOffer:g.phase==='destiny'&&cur?{playerId:cur.id,options:destinyOffer(g).options.map(id=>destinyCard(null,id))}:null,
