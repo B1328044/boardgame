@@ -442,9 +442,9 @@ function beginRollAnimation({playerId,from,dice,reels,path,reelsOnly=false,skipR
   renderBoard();renderTurn();
   void (async()=>{
     if(skipReels)return moveAlong(serial);
-    const stopTicks=[10,17];sfx('spin');
-    for(let tick=0;tick<19;tick++){
-      await pause(125);
+    const stopTicks=[8,14];sfx('spin');
+    for(let tick=0;tick<16;tick++){
+      await pause(110);
       if(serial!==animationSerial)return;
       const windows=document.querySelectorAll('#board .slot-reel');
       for(let i=0;i<2;i++){
@@ -465,7 +465,7 @@ function beginRollAnimation({playerId,from,dice,reels,path,reelsOnly=false,skipR
     if(serial!==animationSerial)return;
     animation.displayReels=[...finalReels];animation.spinning=[false,false];
     animation.stage='result';renderBoard();renderTurn();
-    await pause(reelsOnly?700:1000);
+    await pause(600);
     if(serial!==animationSerial)return;
     if(reelsOnly){animation=null;renderBoard();renderTurn();return}
     animation.stage='moving';renderBoard();renderTurn();
